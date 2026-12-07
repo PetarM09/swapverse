@@ -20,7 +20,6 @@ Faze RAF-a: 1 organizacija, 2 specifikacija, 3 implementacija, 4 bezbednost, 5 t
 
 - Krupni zadatak `SW-xx` je roditelj; rad se vodi kroz podzadatke `[SW-xx.y]` povezane kao GitHub *sub-issues* (roditelj prikazuje procenat završenih podzadataka).
 - Podzadatak je veličine 0,5–2 dana i ima sopstvene kriterijume prihvatanja (svaki u posebnom pasusu).
-- Zadaci SW-01..SW-13 razbijeni su unapred ([backlog-podzadaci.md](backlog-podzadaci.md)); kasniji se razrađuju kada pređu u Todo.
 - Labele: prioritet `P0`/`P1`/`P2` i oblast `oblast:algoritam`, `oblast:baza`, `oblast:infrastruktura`, `oblast:dokumentacija`, `oblast:istrazivanje`, `oblast:specifikacija`, `oblast:organizacija`.
 - Polja na tabli: Status, Faza (1–7), Prioritet, Procena (S/M/L).
 - Automatizacija table: novi issue iz repozitorijuma se automatski dodaje; zatvoren issue i spojen PR prelaze u Done.
