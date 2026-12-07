@@ -1,0 +1,68 @@
+digraph ERD {
+graph [rankdir=LR, bgcolor="white", pad="0.3", nodesep="0.27", ranksep="0.8", fontname="DejaVu Sans", labelloc=t, label="SWAPVERSE | Logička šema v0.1 — pregled referenci", fontsize=19, splines=polyline];
+node [shape=box, style="rounded,filled", color="#718096", fontname="DejaVu Sans", fontsize=11, margin="0.14,0.08"];
+edge [color="#8291A3", arrowsize=0.6, penwidth=1.0];
+subgraph cluster_0 { label="Identitet i katalog"; color="#CBD5E1"; style="rounded"; fontname="DejaVu Sans"; fontsize=13;
+app_user [label="app_user", fillcolor="#E8F1FA"];
+user_profile [label="user_profile", fillcolor="#E8F1FA"];
+category [label="category", fillcolor="#E8F1FA"];
+listing [label="listing", fillcolor="#E8F1FA"];
+listing_version [label="listing_version", fillcolor="#E8F1FA"];
+listing_image [label="listing_image", fillcolor="#E8F1FA"];
+preference_set [label="preference_set", fillcolor="#E8F1FA"];
+preference_rule [label="preference_rule", fillcolor="#E8F1FA"];
+}
+subgraph cluster_1 { label="Graf i optimizacija"; color="#CBD5E1"; style="rounded"; fontname="DejaVu Sans"; fontsize=13;
+graph_snapshot [label="graph_snapshot", fillcolor="#E5F4ED"];
+graph_vertex [label="graph_vertex", fillcolor="#E5F4ED"];
+compatibility_edge [label="compatibility_edge", fillcolor="#E5F4ED"];
+optimization_run [label="optimization_run", fillcolor="#E5F4ED"];
+candidate_cycle [label="candidate_cycle", fillcolor="#E5F4ED"];
+candidate_member [label="candidate_member", fillcolor="#E5F4ED"];
+}
+subgraph cluster_2 { label="Razmena i saglasnosti"; color="#CBD5E1"; style="rounded"; fontname="DejaVu Sans"; fontsize=13;
+exchange [label="exchange", fillcolor="#F4EDE0"];
+exchange_version [label="exchange_version", fillcolor="#F4EDE0"];
+exchange_participant [label="exchange_participant", fillcolor="#F4EDE0"];
+exchange_transfer [label="exchange_transfer", fillcolor="#F4EDE0"];
+exchange_consent [label="exchange_consent", fillcolor="#F4EDE0"];
+reservation [label="reservation", fillcolor="#F4EDE0"];
+handover_confirmation [label="handover_confirmation", fillcolor="#F4EDE0"];
+review [label="review", fillcolor="#F4EDE0"];
+}
+subgraph cluster_3 { label="Operativna podrška"; color="#CBD5E1"; style="rounded"; fontname="DejaVu Sans"; fontsize=13;
+notification [label="notification", fillcolor="#EDF0F4"];
+audit_event [label="audit_event", fillcolor="#EDF0F4"];
+outbox_event [label="outbox_event", fillcolor="#EDF0F4"];
+}
+user_profile -> app_user;
+category -> category;
+listing -> app_user;
+listing_version -> category;
+listing_version -> listing;
+listing_image -> listing_version;
+preference_set -> listing;
+preference_rule -> category;
+preference_rule -> preference_set;
+graph_vertex -> graph_snapshot;
+graph_vertex -> listing;
+graph_vertex -> listing_version;
+graph_vertex -> preference_set;
+compatibility_edge -> graph_vertex;
+optimization_run -> graph_snapshot;
+candidate_cycle -> optimization_run;
+candidate_member -> candidate_cycle;
+candidate_member -> graph_vertex;
+exchange_version -> candidate_cycle;
+exchange_version -> exchange;
+exchange_participant -> exchange_version;
+exchange_participant -> listing;
+exchange_participant -> listing_version;
+exchange_transfer -> exchange_participant;
+exchange_consent -> exchange_participant;
+reservation -> exchange_participant;
+handover_confirmation -> exchange_participant;
+review -> exchange_participant;
+notification -> app_user;
+audit_event -> app_user;
+}

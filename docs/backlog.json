@@ -1,0 +1,274 @@
+[
+  {
+    "id": "SW-01",
+    "phase": "1",
+    "priority": "P0",
+    "status": "Todo",
+    "title": "Setup repozitorijuma i CI",
+    "acceptance": "Privatan repo, main, README, gitignore i prvi zelen CI."
+  },
+  {
+    "id": "SW-02",
+    "phase": "1",
+    "priority": "P0",
+    "status": "Todo",
+    "title": "Kanban i početni backlog",
+    "acceptance": "GitHub Project u Board prikazu, svi issues dodati, statusi i WIP pravila."
+  },
+  {
+    "id": "SW-03",
+    "phase": "2",
+    "priority": "P0",
+    "status": "Todo",
+    "title": "Pregled literature i srodnih rešenja",
+    "acceptance": "Dokument sa referencama i razlikovanjem poznatih metoda od hipoteze."
+  },
+  {
+    "id": "SW-04",
+    "phase": "2",
+    "priority": "P0",
+    "status": "Todo",
+    "title": "Definisanje obima MVP i SRS",
+    "acceptance": "FR/NFR, pravila, izuzeci i kriterijumi; bez stvarnih plaćanja."
+  },
+  {
+    "id": "SW-05",
+    "phase": "2",
+    "priority": "P0",
+    "status": "Review / Testing",
+    "title": "Logički model i ERD baze",
+    "acceptance": "Pregled svih entiteta, kardinalnosti, verzija, PK/FK i poslovnih invarijanti."
+  },
+  {
+    "id": "SW-06",
+    "phase": "2",
+    "priority": "P0",
+    "status": "Todo",
+    "title": "Validacija PostgreSQL migracije V001",
+    "acceptance": "Migracija na praznoj bazi i testovi ograničenja; zabeležen rezultat."
+  },
+  {
+    "id": "SW-07",
+    "phase": "2",
+    "priority": "P0",
+    "status": "Todo",
+    "title": "Formalni grafovski model",
+    "acceptance": "Definisani čvor, smer grane, vlasničko ograničenje, K, težine i funkcija cilja."
+  },
+  {
+    "id": "SW-08",
+    "phase": "2",
+    "priority": "P0",
+    "status": "Todo",
+    "title": "UML i arhitekturna specifikacija",
+    "acceptance": "Use case, class, sequence, state, component, deployment i ADR."
+  },
+  {
+    "id": "SW-09",
+    "phase": "2",
+    "priority": "P1",
+    "status": "Todo",
+    "title": "Eksperimentalno poređenje grafovskih baza",
+    "acceptance": "SQL/Cypher za identičan snapshot; canonical cycles i plan benchmarka."
+  },
+  {
+    "id": "SW-10",
+    "phase": "3",
+    "priority": "P0",
+    "status": "Todo",
+    "title": "Model grafa i Tarjan SCC",
+    "acceptance": "Prototip kompajlira; SCC testovi prolaze; pregled složenosti."
+  },
+  {
+    "id": "SW-11",
+    "phase": "3",
+    "priority": "P0",
+    "status": "Todo",
+    "title": "Ograničeni DFS za cikluse",
+    "acceptance": "Jedinstveni vlasnici, kanonska rotacija, dužina 2..K; testovi."
+  },
+  {
+    "id": "SW-12",
+    "phase": "3",
+    "priority": "P0",
+    "status": "Review / Testing",
+    "title": "Greedy i Branch and Bound solver",
+    "acceptance": "Poređenje sa iscrpnom pretragom; poznat limit 35 kandidata."
+  },
+  {
+    "id": "SW-13",
+    "phase": "3",
+    "priority": "P1",
+    "status": "Backlog",
+    "title": "Referentni Johnson i OR-Tools",
+    "acceptance": "Nezavisni referentni rezultati i dokumentovana kompatibilnost modela."
+  },
+  {
+    "id": "SW-14",
+    "phase": "3",
+    "priority": "P0",
+    "status": "Backlog",
+    "title": "Spring Boot i Flyway setup",
+    "acceptance": "Moduli, konekcija, migracije, health endpoint, konfiguracija."
+  },
+  {
+    "id": "SW-15",
+    "phase": "3",
+    "priority": "P0",
+    "status": "Backlog",
+    "title": "Identitet korisnika i autorizacija",
+    "acceptance": "Registracija/prijava, hash lozinke, ownership testovi."
+  },
+  {
+    "id": "SW-16",
+    "phase": "3",
+    "priority": "P0",
+    "status": "Backlog",
+    "title": "Oglasi, kategorije i verzije",
+    "acceptance": "CRUD, validacija, slike i istorija verzija."
+  },
+  {
+    "id": "SW-17",
+    "phase": "3",
+    "priority": "P0",
+    "status": "Backlog",
+    "title": "Preferencije i kompatibilnost",
+    "acceptance": "Pravila AND/OR, stroga ograničenja i normalizovano bodovanje."
+  },
+  {
+    "id": "SW-18",
+    "phase": "3",
+    "priority": "P0",
+    "status": "Backlog",
+    "title": "Snapshot i adapter algoritamskog jezgra",
+    "acceptance": "Konzistentan snapshot, mapiranje težina i revizija tržišta."
+  },
+  {
+    "id": "SW-19",
+    "phase": "3",
+    "priority": "P0",
+    "status": "Backlog",
+    "title": "Verzionisani predlozi i rezervacije",
+    "acceptance": "Transakciona rezervacija, statusi, istek i konkurentni testovi."
+  },
+  {
+    "id": "SW-20",
+    "phase": "3",
+    "priority": "P0",
+    "status": "Backlog",
+    "title": "Individualne saglasnosti i stabilnost",
+    "acceptance": "EXACT i ENVELOPE validacija; nova potvrda kada je potrebna."
+  },
+  {
+    "id": "SW-21",
+    "phase": "3",
+    "priority": "P0",
+    "status": "Backlog",
+    "title": "Adaptivni indeks ciklusa i lokalni solver",
+    "acceptance": "Ažuriranje kandidata, pogođene komponente, globalna validnost."
+  },
+  {
+    "id": "SW-22",
+    "phase": "3",
+    "priority": "P1",
+    "status": "Backlog",
+    "title": "Lokalna pretraga i fallback",
+    "acceptance": "Unapređenje pod vremenskim budžetom; fer poređenje."
+  },
+  {
+    "id": "SW-23",
+    "phase": "3",
+    "priority": "P1",
+    "status": "Backlog",
+    "title": "Modeliranje i simulacija doplata",
+    "acceptance": "Bilans nula, individualni limiti, bez pravog plaćanja."
+  },
+  {
+    "id": "SW-24",
+    "phase": "3",
+    "priority": "P0",
+    "status": "Backlog",
+    "title": "React korisnički interfejs",
+    "acceptance": "Oglasi, preferencije, predlozi, potvrde i grafički prikaz ciklusa."
+  },
+  {
+    "id": "SW-25",
+    "phase": "3",
+    "priority": "P1",
+    "status": "Backlog",
+    "title": "Notifikacije i reputacija",
+    "acceptance": "Obaveštenja, ocene samo nakon realizacije."
+  },
+  {
+    "id": "SW-26",
+    "phase": "3",
+    "priority": "P2",
+    "status": "Backlog",
+    "title": "Neo4j projekcija i outbox",
+    "acceptance": "Opcioni adapter, idempotentni događaji, provera zastarelosti."
+  },
+  {
+    "id": "SW-27",
+    "phase": "4",
+    "priority": "P0",
+    "status": "Backlog",
+    "title": "Threat model i bezbednosna analiza",
+    "acceptance": "Rizici, prioriteti, mehanizmi i dogovor sa nastavnikom."
+  },
+  {
+    "id": "SW-28",
+    "phase": "4",
+    "priority": "P0",
+    "status": "Backlog",
+    "title": "Implementacija bezbednosnih mehanizama",
+    "acceptance": "Autorizacija, validacija, rate limit, audit i sigurnost rezervacija."
+  },
+  {
+    "id": "SW-29",
+    "phase": "5",
+    "priority": "P0",
+    "status": "Backlog",
+    "title": "Integracioni i E2E testovi",
+    "acceptance": "PostgreSQL, API i korisnički tok; automatizacija CI."
+  },
+  {
+    "id": "SW-30",
+    "phase": "5",
+    "priority": "P0",
+    "status": "Backlog",
+    "title": "Simulator dinamičkog tržišta",
+    "acceptance": "Seed, kontrolisani događaji, ponovljivi skupovi podataka."
+  },
+  {
+    "id": "SW-31",
+    "phase": "5",
+    "priority": "P0",
+    "status": "Backlog",
+    "title": "Benchmark i evaluacija hipoteze",
+    "acceptance": "JMH/merenja, gap, stabilnost, statistički izveštaj."
+  },
+  {
+    "id": "SW-32",
+    "phase": "6",
+    "priority": "P0",
+    "status": "Backlog",
+    "title": "Kritička analiza arhitekture",
+    "acceptance": "Svih šest RAF atributa kvaliteta, kompromisi i ADR."
+  },
+  {
+    "id": "SW-33",
+    "phase": "7",
+    "priority": "P0",
+    "status": "Backlog",
+    "title": "Build, deployment i korisničko uputstvo",
+    "acceptance": "Ponovljivo pokretanje, konfiguracija, primeri i ograničenja."
+  },
+  {
+    "id": "SW-34",
+    "phase": "7",
+    "priority": "P0",
+    "status": "Backlog",
+    "title": "Finalna dokumentacija i demonstracija",
+    "acceptance": "Usklađeni SRS, UML, testovi, rezultati i demonstracija."
+  }
+]

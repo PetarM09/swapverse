@@ -1,0 +1,26 @@
+# Secrets and local config
+.env
+.env.*
+!.env.example
+
+# Build output
+**/target/
+**/build/
+*.class
+*.log
+
+# IDE / OS
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
+
+# Frontend (planned)
+**/node_modules/
+**/dist/
+
+# Python experiments (planned)
+__pycache__/
+.venv/
+*.ipynb_checkpoints

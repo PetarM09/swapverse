@@ -1,0 +1,14 @@
+SWAPVERSE graph-engine, verzija 0.1.0-SNAPSHOT
+Pokrenuto: 7. decembar 2026, ./mvnw verify, OpenJDK 21.0.13, Maven 3.9.9, JUnit 5.11.4
+
+BoundedCycleFinderTest  5 testova  OK  (ograničenje dužine, kanonska rotacija, zbir težina, ponovljen vlasnik, K < 2)
+PackingTest             5 testova  OK  (konflikti, Greedy kontraprimer = 4, Exact optimum = 7, prazan skup, 100 nasumičnih instanci vs iscrpni oracle, seed 42)
+TarjanTest              2 testa    OK  (SCC particija, prazan graf)
+Ukupno: 12 testova, 0 grešaka
+
+Demo:
+Greedy: score=4  (ciklus [1, 2, 3, 4])
+Exact:  score=7  (ciklusi [2, 3, 7, 8] + [1, 5, 6])
+
+Migracija V001 primenjena na praznu PostgreSQL 16 bazu: 25 tabela, 10 indeksa, bez grešaka.
+CI (GitHub Actions) proverava istu migraciju na PostgreSQL 17; rezultat se vidi na kartici Actions.
