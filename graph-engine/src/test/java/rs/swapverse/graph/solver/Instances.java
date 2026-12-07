@@ -9,11 +9,11 @@ import java.util.Set;
 import rs.swapverse.graph.Cycle;
 
 /** Seeded random candidate sets for solver tests. */
-final class Instances {
+public final class Instances {
     private Instances() {}
 
     /** {@code m} random cycles of length 2..maxLen over {@code owners} owners, weights in [0, maxWeight]. */
-    static List<Cycle> randomCycles(Random random, int m, int owners, int maxLen, int maxWeight) {
+    public static List<Cycle> randomCycles(Random random, int m, int owners, int maxLen, int maxWeight) {
         List<Cycle> result = new ArrayList<>();
         int nextVertex = 0;
         while (result.size() < m) {
@@ -37,7 +37,7 @@ final class Instances {
     }
 
     /** Independent oracle: best value over every subset of candidates (m ≤ 20). */
-    static long exhaustiveBest(List<Cycle> candidates) {
+    public static long exhaustiveBest(List<Cycle> candidates) {
         long best = 0;
         for (int mask = 0; mask < (1 << candidates.size()); mask++) {
             Set<Integer> used = new HashSet<>();
