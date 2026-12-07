@@ -12,7 +12,8 @@ SWAPVERSE modeluje tržište razmene kao usmereni težinski graf: čvor je oglas
 
 | Putanja | Sadržaj |
 |---|---|
-| `graph-engine/` | Java 21 modul: graf, Tarjan SCC, ograničena DFS pretraga ciklusa, Greedy i Branch and Bound pakovanje, JUnit testovi |
+| `graph-engine/` | Java 21 modul bez spoljnih zavisnosti: graf, iterativni Tarjan SCC, ograničena DFS pretraga ciklusa, konfliktni indeks, Greedy i Branch and Bound solveri, JUnit testovi |
+| `solver-ortools/` | Referentni egzaktni solver (cycle formulation u Google OR-Tools CP-SAT) |
 | `db/migrations/` | PostgreSQL migracije (`V001__initial_schema.sql`, 25 tabela; format kompatibilan sa Flyway) |
 | `db/neo4j/` | Opciona Cypher projekcija za eksperiment (nije pokretana) |
 | `docs/` | Model baze, ERD, algoritamski dizajn, backlog i Kanban pravila |
