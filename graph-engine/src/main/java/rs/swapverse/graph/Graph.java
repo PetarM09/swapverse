@@ -22,8 +22,9 @@ import java.util.TreeMap;
  *       e.g. by 1 000 000.
  * </ul>
  *
- * <p>The graph is built once per snapshot with {@link #vertex} and {@link #edge}, then only read.
- * Iteration order is deterministic (ascending listing id), so every algorithm is reproducible.
+ * <p>The graph is built from a snapshot with {@link #vertex} and {@link #edge}. In incremental mode
+ * it is then changed with {@link #removeEdge} and {@link #removeVertex}. Iteration order is
+ * deterministic (ascending listing id), so every algorithm is reproducible.
  */
 public final class Graph {
     /** Outgoing edge to listing {@code to} with weight {@code weight}. */
@@ -31,6 +32,7 @@ public final class Graph {
 
     private final NavigableMap<Integer, Integer> owners = new TreeMap<>();
     private final Map<Integer, NavigableMap<Integer, Long>> out = new HashMap<>();
+    private final Map<Integer, NavigableMap<Integer, Long>> in = new HashMap<>();
     private int edgeCount;
 
     /** Adds listing {@code listingId} owned by {@code ownerId}. */
@@ -39,6 +41,7 @@ public final class Graph {
             throw new IllegalArgumentException("Duplicate vertex " + listingId);
         }
         out.put(listingId, new TreeMap<>());
+        in.put(listingId, new TreeMap<>());
         return this;
     }
 
@@ -50,8 +53,39 @@ public final class Graph {
         if (out.get(from).putIfAbsent(to, weight) != null) {
             throw new IllegalArgumentException("Duplicate edge " + from + " -> " + to);
         }
+        in.get(to).put(from, weight);
         edgeCount++;
         return this;
+    }
+
+    /** Removes edge {@code from -> to}; the owner of {@code to} no longer accepts {@code from}. */
+    public Graph removeEdge(int from, int to) {
+        if (!hasEdge(from, to)) {
+            throw new IllegalArgumentException("No edge " + from + " -> " + to);
+        }
+        out.get(from).remove(to);
+        in.get(to).remove(from);
+        edgeCount--;
+        return this;
+    }
+
+    /** Removes listing {@code listingId} together with all its incoming and outgoing edges. */
+    public Graph removeVertex(int listingId) {
+        owner(listingId);
+        for (int to : List.copyOf(out.get(listingId).keySet())) {
+            removeEdge(listingId, to);
+        }
+        for (int from : List.copyOf(in.get(listingId).keySet())) {
+            removeEdge(from, listingId);
+        }
+        owners.remove(listingId);
+        out.remove(listingId);
+        in.remove(listingId);
+        return this;
+    }
+
+    public boolean hasVertex(int listingId) {
+        return owners.containsKey(listingId);
     }
 
     /** Owner of listing {@code listingId}. */
@@ -75,6 +109,11 @@ public final class Graph {
     /** Outgoing edges of {@code listingId}, ascending by target id. */
     public List<Edge> outgoing(int listingId) {
         return out.get(listingId).entrySet().stream().map(e -> new Edge(e.getKey(), e.getValue())).toList();
+    }
+
+    /** Sources of the edges into {@code listingId}, ascending. */
+    public List<Integer> predecessors(int listingId) {
+        return List.copyOf(in.get(listingId).keySet());
     }
 
     public boolean hasEdge(int from, int to) {
