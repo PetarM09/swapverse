@@ -64,12 +64,17 @@ public final class PricingSearch {
     private final int[][] to;
     private final double[][] reduced;
     private final long[][] weight;
+    private final int[][] from;
+    private final double[][] reducedIn;
     private final int limit;
     private final double minReduced;
     private final long deadline;
+    private final int beam;
 
-    private PricingSearch(Graph g, int k, Map<Integer, Double> duals, int limit, double minReduced, Duration timeLimit) {
+    private PricingSearch(Graph g, int k, Map<Integer, Double> duals, int limit, double minReduced, Duration timeLimit,
+                          int beam) {
         this.k = k;
+        this.beam = beam;
         this.limit = limit;
         this.minReduced = minReduced;
         this.deadline = System.nanoTime() + timeLimit.toNanos();
@@ -108,6 +113,52 @@ public final class PricingSearch {
                 reduced[i][j] = weight[i][j] - price;
             }
         }
+        if (beam > 0) {
+            sortByReduced();
+        }
+        int[] indegree = new int[n];
+        for (int[] next : to) {
+            for (int x : next) {
+                indegree[x]++;
+            }
+        }
+        from = new int[n][];
+        reducedIn = new double[n][];
+        for (int i = 0; i < n; i++) {
+            from[i] = new int[indegree[i]];
+            reducedIn[i] = new double[indegree[i]];
+            indegree[i] = 0;
+        }
+        for (int i = 0; i < n; i++) {
+            for (int j = 0; j < to[i].length; j++) {
+                int x = to[i][j];
+                from[x][indegree[x]] = i;
+                reducedIn[x][indegree[x]++] = reduced[i][j];
+            }
+        }
+    }
+
+    /** Orders every adjacency list by reduced weight, best first (heuristic mode only). */
+    private void sortByReduced() {
+        for (int i = 0; i < n; i++) {
+            Integer[] order = new Integer[to[i].length];
+            for (int j = 0; j < order.length; j++) {
+                order[j] = j;
+            }
+            double[] r = reduced[i];
+            Arrays.sort(order, (a, b) -> Double.compare(r[b], r[a]));
+            int[] t = new int[order.length];
+            double[] rr = new double[order.length];
+            long[] w = new long[order.length];
+            for (int j = 0; j < order.length; j++) {
+                t[j] = to[i][order[j]];
+                rr[j] = reduced[i][order[j]];
+                w[j] = weight[i][order[j]];
+            }
+            to[i] = t;
+            reduced[i] = rr;
+            weight[i] = w;
+        }
     }
 
     /**
@@ -128,7 +179,21 @@ public final class PricingSearch {
         if (k < 2 || limit < 1) {
             throw new IllegalArgumentException("k >= 2 and limit >= 1");
         }
-        return new PricingSearch(g, k, duals, limit, minReduced, timeLimit).run();
+        return new PricingSearch(g, k, duals, limit, minReduced, timeLimit, 0).run();
+    }
+
+    /**
+     * Fast heuristic pricing: from every listing the path is extended only along the {@code beam}
+     * best edges by reduced weight, so the search visits at most about n · beam^(K−1) paths. It
+     * finds improving cycles quickly while there are many, but finding none proves nothing, so
+     * {@code complete} is always false.
+     */
+    public static Result findGreedy(Graph g, int k, Map<Integer, Double> duals, int limit, int beam, Duration timeLimit) {
+        if (k < 2 || limit < 1 || beam < 1) {
+            throw new IllegalArgumentException("k >= 2, limit >= 1 and beam >= 1");
+        }
+        Result r = new PricingSearch(g, k, duals, limit, EPS, timeLimit, beam).run();
+        return new Result(r.cycles(), false, r.nodes());
     }
 
     private Result run() {
@@ -177,7 +242,8 @@ public final class PricingSearch {
         private final PriorityQueue<Scored> best = new PriorityQueue<>(WORST_FIRST);
         private final int[] path = new int[k];
         private final boolean[] ownerUsed = new boolean[n];
-        private final double[][] back = new double[k + 1][n];
+        private final double[][] back = beam > 0 ? null : new double[k + 1][n];
+        private final double[] closing = new double[n];
         private int length;
         private int start;
         private long nodes;
@@ -188,8 +254,26 @@ public final class PricingSearch {
 
         @Override
         public Boolean call() {
+            Arrays.fill(closing, Double.NaN);
             for (int s = nextStart.getAndIncrement(); s < n; s = nextStart.getAndIncrement()) {
                 start = s;
+                if (beam > 0) {
+                    path[0] = s;
+                    length = 1;
+                    ownerUsed[owner[s]] = true;
+                    for (int j = 0; j < from[s].length; j++) {
+                        closing[from[s][j]] = reducedIn[s][j];
+                    }
+                    boolean finished = greedy(s, 0.0, 0L);
+                    for (int u : from[s]) {
+                        closing[u] = Double.NaN;
+                    }
+                    ownerUsed[owner[s]] = false;
+                    if (!finished) {
+                        return false;
+                    }
+                    continue;
+                }
                 if (!computeBack()) {
                     continue; // no walk back to s can be good enough
                 }
@@ -274,6 +358,47 @@ public final class PricingSearch {
                 }
             }
             return true;
+        }
+
+        /** Heuristic mode: closes the path if possible, then follows the {@code beam} best edges. */
+        private boolean greedy(int v, double reducedSoFar, long weightSoFar) {
+            if (++nodes % CLOCK_CHECK_INTERVAL == 0 && System.nanoTime() - deadline > 0) {
+                return false;
+            }
+            if (length >= 2 && !Double.isNaN(closing[v]) && reducedSoFar + closing[v] > threshold()) {
+                keep(weightSoFar + closingWeight(v), reducedSoFar + closing[v]);
+            }
+            if (length >= k) {
+                return true;
+            }
+            int[] next = to[v];
+            int taken = 0;
+            for (int j = 0; j < next.length && taken < beam; j++) {
+                int u = next[j];
+                if (!allowed(u) || ownerUsed[owner[u]]) {
+                    continue;
+                }
+                taken++;
+                path[length++] = u;
+                ownerUsed[owner[u]] = true;
+                boolean ok = greedy(u, reducedSoFar + reduced[v][j], weightSoFar + weight[v][j]);
+                ownerUsed[owner[u]] = false;
+                length--;
+                if (!ok) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        private long closingWeight(int v) {
+            int[] next = to[v];
+            for (int j = 0; j < next.length; j++) {
+                if (next[j] == start) {
+                    return weight[v][j];
+                }
+            }
+            throw new IllegalStateException("no edge back to start");
         }
 
         private double threshold() {
