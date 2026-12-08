@@ -4,6 +4,7 @@ import com.google.ortools.Loader;
 import com.google.ortools.sat.BoolVar;
 import com.google.ortools.sat.CpModel;
 import com.google.ortools.sat.CpSolver;
+import com.google.ortools.sat.CpSolverSolutionCallback;
 import com.google.ortools.sat.CpSolverStatus;
 import com.google.ortools.sat.LinearExpr;
 import com.google.ortools.sat.Literal;
@@ -63,6 +64,14 @@ public final class CpSatSolver implements PackingSolver {
 
     /** Like {@link #solve(List, Budget)}, starting the search from {@code hint}, a known valid packing. */
     public Solution solve(List<Cycle> candidates, Budget budget, List<Cycle> hint) {
+        return solve(candidates, budget, hint, Long.MAX_VALUE);
+    }
+
+    /**
+     * Like {@link #solve(List, Budget, List)}, but stops as soon as a solution of value at least
+     * {@code target} is found (used when an external bound already shows it is good enough).
+     */
+    public Solution solve(List<Cycle> candidates, Budget budget, List<Cycle> hint, long target) {
         long start = System.nanoTime();
         Set<Cycle> hinted = new HashSet<>(hint);
         CpModel model = new CpModel();
@@ -94,7 +103,9 @@ public final class CpSatSolver implements PackingSolver {
                 .setMaxTimeInSeconds(Math.min(budget.timeLimit().toMillis() / 1000.0, 1e9))
                 .setNumWorkers(workers)
                 .setRandomSeed(42);
-        CpSolverStatus status = solver.solve(model);
+        CpSolverStatus status = target == Long.MAX_VALUE
+                ? solver.solve(model)
+                : solver.solve(model, new StopAt(target));
 
         List<Cycle> chosen = new ArrayList<>();
         long value = 0;
@@ -112,6 +123,21 @@ public final class CpSatSolver implements PackingSolver {
         long bound = proven ? value : Math.max(value, upperBoundOf(solver, weights));
         return new Solution(name(), chosen, value, bound, proven,
                 Duration.ofNanos(System.nanoTime() - start), solver.numBranches());
+    }
+
+    private static final class StopAt extends CpSolverSolutionCallback {
+        private final long target;
+
+        StopAt(long target) {
+            this.target = target;
+        }
+
+        @Override
+        public void onSolutionCallback() {
+            if (objectiveValue() >= target - 1e-6) {
+                stopSearch();
+            }
+        }
     }
 
     private static long upperBoundOf(CpSolver solver, long[] weights) {
