@@ -64,19 +64,26 @@ public final class CompatibilityRules {
     }
 
     /**
-     * Builds the compatibility graph of a snapshot: every ordered pair of offers that passes the filter
-     * becomes an edge with weight M + level. O(n²) pairs.
+     * Builds the compatibility graph of a snapshot: for every listing with a wish, the best
+     * {@code limit} offers that pass the filter become its incoming edges, with weight M + level.
+     * Uses {@link CompatibilityIndex}, so the work grows with the number of candidates actually
+     * visited, not with the square of the number of listings.
      */
-    public static Graph build(List<Offer> offers, Map<Integer, Wish> wishByListing, Map<Integer, Integer> parentOf) {
+    public static Graph build(List<Offer> offers, Map<Integer, Wish> wishByListing, Map<Integer, Integer> parentOf,
+                              int limit) {
+        CompatibilityIndex index = new CompatibilityIndex(offers, parentOf);
+        List<List<CompatibilityIndex.Incoming>> incoming = offers.parallelStream()
+                .map(b -> {
+                    Wish wish = wishByListing.get(b.listingId());
+                    return wish == null ? List.<CompatibilityIndex.Incoming>of() : index.incoming(b, wish, limit);
+                })
+                .toList();
         Graph g = new Graph();
         offers.forEach(o -> g.vertex(o.listingId(), o.ownerId()));
-        for (Offer b : offers) {
-            Wish wish = wishByListing.get(b.listingId());
-            if (wish == null) {
-                continue;
-            }
-            for (Offer a : offers) {
-                level(a, b, wish, parentOf).ifPresent(l -> g.edge(a.listingId(), b.listingId(), weight(l, offers.size())));
+        for (int i = 0; i < offers.size(); i++) {
+            int to = offers.get(i).listingId();
+            for (CompatibilityIndex.Incoming in : incoming.get(i)) {
+                g.edge(in.from(), to, weight(in.level(), offers.size()));
             }
         }
         return g;
