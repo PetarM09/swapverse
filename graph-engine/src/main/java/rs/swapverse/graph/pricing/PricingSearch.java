@@ -10,7 +10,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.PriorityQueue;
 import java.util.Set;
-import java.util.TreeSet;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicInteger;
 import rs.swapverse.graph.Cycle;
 import rs.swapverse.graph.Graph;
 import rs.swapverse.graph.Tarjan;
@@ -20,18 +25,21 @@ import rs.swapverse.graph.Tarjan;
  *
  * <p>The LP over the known cycles gives a dual price π(u) ≥ 0 for every owner u. A cycle c improves
  * the LP iff its reduced cost W(c) − Σ_{u ∈ c} π(u) is positive. Every owner in a cycle gives exactly
- * one listing, so the reduced cost splits over edges: edge a → b gets w(a, b) − π(owner(a)), and the
- * reduced cost of a cycle is the sum over its edges.
+ * one listing, so the reduced cost splits over edges: edge a → b gets r(a, b) = w(a, b) − π(owner(a)),
+ * and the reduced cost of a cycle is the sum of r over its edges.
  *
- * <p>The search is the bounded DFS of {@code BoundedCycleFinder} (canonical start, distinct owners,
- * at most K listings, inside one strongly connected component) with one addition: a path is cut as
- * soon as even the best possible continuation cannot make it positive, i.e. when
- * {@code reduced(path) + reach[edgesLeft][v] ≤ threshold}. Here {@code reach[s][v]} is the largest
- * reduced weight of any walk of 1..s edges leaving v, computed once per call by dynamic programming
- * in O(K·|E|); it ignores owners and simplicity, so it never cuts an improving cycle. The threshold starts at 0 and rises to
- * the worst kept cycle once {@code limit} cycles are kept, so only the most improving cycles are
- * searched for. Without this cut the search would enumerate all cycles, which is infeasible for
- * K up to 10.
+ * <p>Search: for every start listing s (the smallest listing of the cycle, as in
+ * {@code BoundedCycleFinder}) a depth-first search extends simple paths over listings greater than s
+ * in the same strongly connected component, with distinct owners and at most K listings. A path
+ * ending in u with reduced weight r and t edges still allowed is cut when
+ * {@code r + back_s[t][u] ≤ threshold}, where {@code back_s[t][u]} is the largest reduced weight of
+ * any walk from u back to s with at most t edges over the allowed listings. It is computed for each
+ * start by dynamic programming in O(K·|E|). It ignores owners and simplicity, so it never cuts an
+ * improving cycle, but unlike a bound that only looks forward it requires the path to close.
+ *
+ * <p>The threshold starts at {@code minReduced} and rises to the worst kept cycle once
+ * {@code limit} cycles are kept. Starts are searched in parallel; each worker keeps its own best
+ * cycles, which are merged at the end.
  */
 public final class PricingSearch {
     /** Cycles found, best first, and whether the search finished within its time limit. */
@@ -39,29 +47,67 @@ public final class PricingSearch {
 
     private static final double EPS = 1e-6;
     private static final int CLOCK_CHECK_INTERVAL = 4096;
-
-    private final Graph g;
-    private final int k;
-    private final Map<Integer, Double> duals;
-    private final int limit;
-    private final double minReduced;
-    private final long deadline;
-    private final PriorityQueue<Scored> best = new PriorityQueue<>(Comparator.comparingDouble(Scored::reduced));
-    private final List<Integer> path = new ArrayList<>();
-    private final Set<Integer> usedOwners = new HashSet<>();
-    private double[][] reach; // reach[s][index of v]
-    private final Map<Integer, Integer> indexOf = new HashMap<>();
-    private long nodes;
+    private static final int THREADS = Math.max(1, Runtime.getRuntime().availableProcessors());
 
     private record Scored(Cycle cycle, double reduced) {}
 
+    private static final Comparator<Scored> WORST_FIRST =
+            Comparator.comparingDouble(Scored::reduced).thenComparing(s -> s.cycle().canonicalKey(), Comparator.reverseOrder());
+
+    // Compact graph: listings are renumbered 0..n-1 in ascending id order, so "greater id" = "greater index".
+    private final int n;
+    private final int k;
+    private final int[] ids;
+    private final int[] owner;
+    private final int[] ownerIds;
+    private final int[] component;
+    private final int[][] to;
+    private final double[][] reduced;
+    private final long[][] weight;
+    private final int limit;
+    private final double minReduced;
+    private final long deadline;
+
     private PricingSearch(Graph g, int k, Map<Integer, Double> duals, int limit, double minReduced, Duration timeLimit) {
-        this.g = g;
         this.k = k;
-        this.duals = duals;
         this.limit = limit;
         this.minReduced = minReduced;
         this.deadline = System.nanoTime() + timeLimit.toNanos();
+        List<Integer> vs = g.vertices();
+        n = vs.size();
+        ids = vs.stream().mapToInt(Integer::intValue).toArray();
+        Map<Integer, Integer> indexOf = new HashMap<>();
+        Map<Integer, Integer> ownerIndex = new HashMap<>();
+        owner = new int[n];
+        ownerIds = new int[n];
+        for (int i = 0; i < n; i++) {
+            indexOf.put(ids[i], i);
+            ownerIds[i] = g.owner(ids[i]);
+            owner[i] = ownerIndex.computeIfAbsent(g.owner(ids[i]), o -> ownerIndex.size());
+        }
+        component = new int[n];
+        int c = 0;
+        for (Set<Integer> scc : Tarjan.components(g)) {
+            for (int v : scc) {
+                component[indexOf.get(v)] = c;
+            }
+            c++;
+        }
+        to = new int[n][];
+        reduced = new double[n][];
+        weight = new long[n][];
+        for (int i = 0; i < n; i++) {
+            List<Graph.Edge> out = g.outgoing(ids[i]);
+            double price = duals.getOrDefault(g.owner(ids[i]), 0.0);
+            to[i] = new int[out.size()];
+            reduced[i] = new double[out.size()];
+            weight[i] = new long[out.size()];
+            for (int j = 0; j < out.size(); j++) {
+                to[i][j] = indexOf.get(out.get(j).to());
+                weight[i][j] = out.get(j).weight();
+                reduced[i][j] = weight[i][j] - price;
+            }
+        }
     }
 
     /**
@@ -82,109 +128,169 @@ public final class PricingSearch {
         if (k < 2 || limit < 1) {
             throw new IllegalArgumentException("k >= 2 and limit >= 1");
         }
-        PricingSearch search = new PricingSearch(g, k, duals, limit, minReduced, timeLimit);
-        boolean complete = search.run();
-        List<Cycle> cycles = search.best.stream()
-                .sorted(Comparator.comparingDouble(Scored::reduced).reversed())
-                .map(Scored::cycle)
-                .toList();
-        return new Result(cycles, complete, search.nodes);
+        return new PricingSearch(g, k, duals, limit, minReduced, timeLimit).run();
     }
 
-    private double reduced(int from, long weight) {
-        return weight - duals.getOrDefault(g.owner(from), 0.0);
-    }
-
-    private boolean run() {
-        computeReach();
-        boolean anyCandidate = false;
-        for (double r : reach[k]) {
-            anyCandidate |= r > minReduced;
+    private Result run() {
+        AtomicInteger nextStart = new AtomicInteger();
+        List<Worker> workers = new ArrayList<>();
+        for (int t = 0; t < THREADS; t++) {
+            workers.add(new Worker(nextStart));
         }
-        if (!anyCandidate) {
-            return true; // no walk of at most K edges is above the threshold, so no cycle can be
-        }
-        for (Set<Integer> component : Tarjan.components(g)) {
-            if (component.size() < 2) {
-                continue;
+        boolean complete = true;
+        if (THREADS == 1 || n < 64) {
+            complete = workers.getFirst().call();
+        } else {
+            ExecutorService pool = Executors.newFixedThreadPool(THREADS);
+            try {
+                List<Future<Boolean>> results = pool.invokeAll(workers);
+                for (Future<Boolean> f : results) {
+                    complete &= f.get();
+                }
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                complete = false;
+            } catch (ExecutionException e) {
+                throw new IllegalStateException(e.getCause());
+            } finally {
+                pool.shutdownNow();
             }
-            for (int start : new TreeSet<>(component)) {
-                path.add(start);
-                usedOwners.add(g.owner(start));
-                boolean finished = extend(component, start, start, 0.0, 0L);
-                path.clear();
-                usedOwners.clear();
+        }
+        PriorityQueue<Scored> merged = new PriorityQueue<>(WORST_FIRST);
+        long nodes = 0;
+        for (Worker w : workers) {
+            nodes += w.nodes;
+            for (Scored s : w.best) {
+                merged.add(s);
+                if (merged.size() > limit) {
+                    merged.poll();
+                }
+            }
+        }
+        List<Cycle> cycles = merged.stream().sorted(WORST_FIRST.reversed()).map(Scored::cycle).toList();
+        return new Result(cycles, complete, nodes);
+    }
+
+    /** Searches the starts handed out by a shared counter. */
+    private final class Worker implements Callable<Boolean> {
+        private final AtomicInteger nextStart;
+        private final PriorityQueue<Scored> best = new PriorityQueue<>(WORST_FIRST);
+        private final int[] path = new int[k];
+        private final boolean[] ownerUsed = new boolean[n];
+        private final double[][] back = new double[k + 1][n];
+        private int length;
+        private int start;
+        private long nodes;
+
+        Worker(AtomicInteger nextStart) {
+            this.nextStart = nextStart;
+        }
+
+        @Override
+        public Boolean call() {
+            for (int s = nextStart.getAndIncrement(); s < n; s = nextStart.getAndIncrement()) {
+                start = s;
+                if (!computeBack()) {
+                    continue; // no walk back to s can be good enough
+                }
+                path[0] = s;
+                length = 1;
+                ownerUsed[owner[s]] = true;
+                boolean finished = extend(s, 0.0, 0L);
+                ownerUsed[owner[s]] = false;
                 if (!finished) {
                     return false;
                 }
             }
+            return true;
         }
-        return true;
-    }
 
-    /** Returns false if the node limit was reached. */
-    private boolean extend(Set<Integer> component, int start, int v, double reducedSoFar, long weightSoFar) {
-        if (++nodes % CLOCK_CHECK_INTERVAL == 0 && System.nanoTime() - deadline > 0) {
-            return false;
+        private boolean allowed(int u) {
+            return u > start && component[u] == component[start];
         }
-        for (Graph.Edge e : g.outgoing(v)) {
-            int u = e.to();
-            double r = reducedSoFar + reduced(v, e.weight());
-            long w = weightSoFar + e.weight();
-            if (u == start) {
-                if (path.size() >= 2 && r > threshold()) {
-                    keep(new Cycle(path, usedOwners, w), r);
+
+        /**
+         * back[t][u] = largest reduced weight of a walk from u to start with 1..t edges whose inner
+         * listings are allowed. Returns false if even the best closed walk from start is not above the
+         * threshold.
+         */
+        private boolean computeBack() {
+            Arrays.fill(back[0], Double.NEGATIVE_INFINITY);
+            for (int t = 1; t <= k; t++) {
+                double[] prev = back[t - 1];
+                double[] cur = back[t];
+                for (int u = start; u < n; u++) {
+                    if (u != start && !allowed(u)) {
+                        cur[u] = Double.NEGATIVE_INFINITY;
+                        continue;
+                    }
+                    double bestWalk = prev[u];
+                    int[] next = to[u];
+                    double[] r = reduced[u];
+                    for (int j = 0; j < next.length; j++) {
+                        int x = next[j];
+                        if (x == start) {
+                            bestWalk = Math.max(bestWalk, r[j]);
+                        } else if (x > start && prev[x] != Double.NEGATIVE_INFINITY && component[x] == component[start]) {
+                            bestWalk = Math.max(bestWalk, r[j] + prev[x]);
+                        }
+                    }
+                    cur[u] = bestWalk;
                 }
-                continue;
             }
-            if (u <= start || path.size() >= k || !component.contains(u) || usedOwners.contains(g.owner(u))) {
-                continue;
-            }
-            int edgesLeft = k - path.size(); // edges still possible after u, including the closing one
-            if (r + reach[edgesLeft][indexOf.get(u)] <= threshold()) {
-                continue;
-            }
-            path.add(u);
-            usedOwners.add(g.owner(u));
-            boolean ok = extend(component, start, u, r, w);
-            path.removeLast();
-            usedOwners.remove(g.owner(u));
-            if (!ok) {
+            return back[k][start] > threshold();
+        }
+
+        /** Returns false if the time limit was reached. */
+        private boolean extend(int v, double reducedSoFar, long weightSoFar) {
+            if (++nodes % CLOCK_CHECK_INTERVAL == 0 && System.nanoTime() - deadline > 0) {
                 return false;
             }
-        }
-        return true;
-    }
-
-    /** reach[s][v] = max reduced weight of a walk with 1..s edges starting at v. */
-    private void computeReach() {
-        List<Integer> vs = g.vertices();
-        for (int i = 0; i < vs.size(); i++) {
-            indexOf.put(vs.get(i), i);
-        }
-        reach = new double[k + 1][vs.size()];
-        Arrays.fill(reach[0], Double.NEGATIVE_INFINITY);
-        for (int s = 1; s <= k; s++) {
-            for (int i = 0; i < vs.size(); i++) {
-                int v = vs.get(i);
-                double bestWalk = Double.NEGATIVE_INFINITY;
-                for (Graph.Edge e : g.outgoing(v)) {
-                    double tail = Math.max(0.0, reach[s - 1][indexOf.get(e.to())]);
-                    bestWalk = Math.max(bestWalk, reduced(v, e.weight()) + tail);
+            int[] next = to[v];
+            for (int j = 0; j < next.length; j++) {
+                int u = next[j];
+                double r = reducedSoFar + reduced[v][j];
+                long w = weightSoFar + weight[v][j];
+                if (u == start) {
+                    if (length >= 2 && r > threshold()) {
+                        keep(w, r);
+                    }
+                    continue;
                 }
-                reach[s][i] = bestWalk;
+                if (length >= k || !allowed(u) || ownerUsed[owner[u]]) {
+                    continue;
+                }
+                int edgesLeft = k - length; // edges still possible after u, including the closing one
+                if (r + back[edgesLeft][u] <= threshold()) {
+                    continue;
+                }
+                path[length++] = u;
+                ownerUsed[owner[u]] = true;
+                boolean ok = extend(u, r, w);
+                ownerUsed[owner[u]] = false;
+                length--;
+                if (!ok) {
+                    return false;
+                }
             }
+            return true;
         }
-    }
 
-    private double threshold() {
-        return best.size() < limit ? minReduced : Math.max(minReduced, best.peek().reduced());
-    }
+        private double threshold() {
+            return best.size() < limit ? minReduced : Math.max(minReduced, best.peek().reduced());
+        }
 
-    private void keep(Cycle c, double reduced) {
-        best.add(new Scored(c, reduced));
-        if (best.size() > limit) {
-            best.poll();
+        private void keep(long w, double r) {
+            List<Integer> vertices = new ArrayList<>(length);
+            Set<Integer> owners = new HashSet<>();
+            for (int i = 0; i < length; i++) {
+                vertices.add(ids[path[i]]);
+                owners.add(ownerIds[path[i]]);
+            }
+            best.add(new Scored(new Cycle(vertices, owners, w), r));
+            if (best.size() > limit) {
+                best.poll();
+            }
         }
     }
 }
