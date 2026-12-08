@@ -8,7 +8,7 @@ import java.util.Set;
  * @param categories wanted categories; listings of a related category (same parent) also pass
  * @param minCondition wanted condition; one step worse still passes, at a lower level
  * @param maxCashMinor the most this owner is willing to pay on top, in minor units
- * @param maxDistanceKm the farthest this owner is willing to go
+ * @param maxDistanceKm the farthest this owner is willing to go for an exchange in person
  * @param favourites listings marked with a heart; they always get the top level
  */
 public record Wish(Set<Integer> categories, Condition minCondition, long maxCashMinor, double maxDistanceKm,

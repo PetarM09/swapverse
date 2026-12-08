@@ -14,7 +14,7 @@ import rs.swapverse.graph.Graph;
  * <p><b>Filter</b> (the edge exists only if all hold): a's category is wanted or related (it has the
  * same parent as a wanted category); a's condition is at most one step below the wanted one; the receiver would pay at most
  * {@code maxCashMinor} on top (value(a) − value(b)); the owners are at most {@code maxDistanceKm}
- * apart.
+ * apart, unless both listings are exchanged by courier.
  *
  * <p><b>Level</b>: a perfect fit means exactly the wanted category, at least the wanted condition
  * and values within {@value #EQUAL_VALUE_PERCENT}% of each other (no cash needed). Level 3 is a perfect
@@ -48,7 +48,7 @@ public final class CompatibilityRules {
         if (!(exactCategory || relatedCategory)
                 || conditionGap > 1
                 || cash > receiverWish.maxCashMinor()
-                || distanceKm(a, b) > receiverWish.maxDistanceKm()) {
+                || !reachable(a, b, receiverWish)) {
             return Optional.empty();
         }
         if (receiverWish.favourites().contains(a.listingId())) {
@@ -80,6 +80,11 @@ public final class CompatibilityRules {
             }
         }
         return g;
+    }
+
+    /** Both by courier, or close enough to meet in person. */
+    static boolean reachable(Offer a, Offer b, Wish receiverWish) {
+        return (a.courier() && b.courier()) || distanceKm(a, b) <= receiverWish.maxDistanceKm();
     }
 
     private static boolean equalValue(long x, long y) {

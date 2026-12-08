@@ -45,6 +45,18 @@ class CompatibilityRulesTest {
     }
 
     @Test
+    @DisplayName("Distance limits exchanges in person, but not when both sides use a courier")
+    void courierIgnoresDistance() {
+        Offer far = new Offer(200, 2, 10, Condition.GOOD, 50_000, 43.3, 21.9, false); // about 200 km away
+        Offer farByCourier = new Offer(200, 2, 10, Condition.GOOD, 50_000, 43.3, 21.9, true);
+        Offer receiverByCourier = new Offer(100, 1, 20, Condition.GOOD, 50_000, 44.8, 20.4, true);
+
+        assertTrue(level(far).isEmpty());
+        assertTrue(level(farByCourier).isEmpty());
+        assertEquals(Optional.of(3), CompatibilityRules.level(farByCourier, receiverByCourier, WANTS_BIKE, PARENT));
+    }
+
+    @Test
     @DisplayName("One more trader always outweighs a better fit for fewer traders")
     void moreTradersWin() {
         int n = 6;
