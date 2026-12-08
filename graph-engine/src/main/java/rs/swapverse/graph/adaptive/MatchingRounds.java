@@ -1,0 +1,136 @@
+package rs.swapverse.graph.adaptive;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import rs.swapverse.graph.Cycle;
+import rs.swapverse.graph.solver.Budget;
+import rs.swapverse.graph.solver.PackingSolver;
+import rs.swapverse.graph.solver.Solution;
+import rs.swapverse.graph.weight.FreshCycleSearch;
+import rs.swapverse.graph.weight.MarketState;
+
+/**
+ * Rounds of the live market: every few minutes, the exchanges made possible by fresh listings are
+ * proposed, and the listings in a proposal are locked until everyone answers.
+ *
+ * <p>One round: take the fresh listings, find the cycles through them among free listings
+ * ({@link FreshCycleSearch}), pack them with a {@link PackingSolver} and turn each chosen cycle into a
+ * proposal. Then:
+ *
+ * <ul>
+ *   <li>everyone accepts → the exchange happens and its listings leave the market;
+ *   <li>someone declines, the proposal expires or a listing is withdrawn → the other listings are
+ *       unlocked and become fresh, so the next round looks at them again.
+ * </ul>
+ *
+ * <p>A cycle left out of a round because it shared an owner with a chosen one must not be lost: the
+ * other listings of the owners in chosen cycles become fresh for the next round. A cycle that shared
+ * a listing with a chosen one is either gone (that listing was traded) or found again (that listing
+ * was released as fresh).
+ */
+public final class MatchingRounds {
+    /** An exchange offered to the owners of its listings. */
+    public record Proposal(int id, Cycle cycle) {}
+
+    /** What one round did. */
+    public record Round(List<Proposal> proposals, int freshListings, int candidates, boolean searchComplete,
+                        Solution solution) {}
+
+    private final MarketState market;
+    private final PackingSolver solver;
+    private final FreshCycleSearch search;
+    private final Map<Integer, Proposal> open = new LinkedHashMap<>();
+    private final Map<Integer, Integer> proposalOfListing = new HashMap<>();
+    private final Map<Integer, Set<Integer>> acceptedBy = new HashMap<>();
+    private int nextId = 1;
+
+    public MatchingRounds(MarketState market, PackingSolver solver, int k, int cyclesPerListing, long nodeBudget) {
+        this.market = market;
+        this.solver = solver;
+        this.search = new FreshCycleSearch(market, k, cyclesPerListing, nodeBudget);
+    }
+
+    /** Runs one round and returns the new proposals. */
+    public Round run(Budget budget) {
+        Set<Integer> fresh = market.drainFresh();
+        FreshCycleSearch.Result found = search.find(fresh, this::isFree);
+        Solution solution = solver.solve(found.cycles(), budget);
+        List<Proposal> proposals = new ArrayList<>();
+        Set<Integer> owners = new HashSet<>();
+        for (Cycle c : solution.cycles()) {
+            Proposal p = new Proposal(nextId++, c);
+            open.put(p.id(), p);
+            acceptedBy.put(p.id(), new HashSet<>());
+            c.vertices().forEach(v -> proposalOfListing.put(v, p.id()));
+            owners.addAll(c.owners());
+            proposals.add(p);
+        }
+        for (int owner : owners) {
+            for (int listing : market.listingsOf(owner)) {
+                if (isFree(listing)) {
+                    market.markFresh(listing);
+                }
+            }
+        }
+        return new Round(List.copyOf(proposals), fresh.size(), found.cycles().size(), found.complete(), solution);
+    }
+
+    /**
+     * The owner of {@code listingId} accepts its proposal. Returns true if that completed the
+     * exchange; its listings then leave the market.
+     */
+    public boolean accept(int listingId) {
+        Proposal p = proposalOf(listingId);
+        Set<Integer> accepted = acceptedBy.get(p.id());
+        accepted.add(listingId);
+        if (accepted.size() < p.cycle().vertices().size()) {
+            return false;
+        }
+        close(p);
+        p.cycle().vertices().forEach(market::remove);
+        return true;
+    }
+
+    /** The proposal of {@code listingId} falls through (declined or expired); its listings are released. */
+    public void decline(int listingId) {
+        Proposal p = proposalOf(listingId);
+        close(p);
+        p.cycle().vertices().forEach(market::markFresh);
+    }
+
+    /** The owner withdraws a listing; a proposal it was in falls through. */
+    public void withdraw(int listingId) {
+        if (proposalOfListing.containsKey(listingId)) {
+            decline(listingId);
+        }
+        market.remove(listingId);
+    }
+
+    public boolean isFree(int listingId) {
+        return !proposalOfListing.containsKey(listingId);
+    }
+
+    public Map<Integer, Proposal> openProposals() {
+        return Collections.unmodifiableMap(open);
+    }
+
+    private Proposal proposalOf(int listingId) {
+        Integer id = proposalOfListing.get(listingId);
+        if (id == null) {
+            throw new IllegalArgumentException("Listing " + listingId + " is not in an open proposal");
+        }
+        return open.get(id);
+    }
+
+    private void close(Proposal p) {
+        open.remove(p.id());
+        acceptedBy.remove(p.id());
+        p.cycle().vertices().forEach(proposalOfListing::remove);
+    }
+}
