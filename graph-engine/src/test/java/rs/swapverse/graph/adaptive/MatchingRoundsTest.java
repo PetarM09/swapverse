@@ -17,7 +17,7 @@ import rs.swapverse.graph.weight.Wish;
 
 class MatchingRoundsTest {
     private final MarketState market = new MarketState(Map.of(), 50);
-    private final MatchingRounds rounds = new MatchingRounds(market, new GreedySolver(), 5, 100, 1_000_000);
+    private final MatchingRounds rounds = new MatchingRounds(market, new GreedySolver(), 5, 100, 10, 1_000_000);
 
     private void add(int id, int category, int wanted) {
         market.add(new Offer(id, id, category, Condition.GOOD, 1_000, 44.8, 20.46),

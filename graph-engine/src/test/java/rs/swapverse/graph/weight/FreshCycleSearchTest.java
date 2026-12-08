@@ -25,7 +25,7 @@ class FreshCycleSearchTest {
         add(market, 3, 12, 13);
         add(market, 4, 13, 12);
 
-        List<Cycle> cycles = new FreshCycleSearch(market, 5, 100, 1_000_000)
+        List<Cycle> cycles = new FreshCycleSearch(market, 5, 100, 10, 1_000_000)
                 .find(market.drainFresh(), id -> true).cycles();
 
         assertEquals(List.of("3>4"), cycles.stream().map(Cycle::canonicalKey).toList());

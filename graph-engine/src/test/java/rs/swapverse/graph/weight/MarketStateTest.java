@@ -16,7 +16,7 @@ class MarketStateTest {
     }
 
     @Test
-    @DisplayName("A better new offer pushes out the worst kept one, and removing it brings that one back")
+    @DisplayName("A better new offer pushes out the worst kept one; removing it brings that one back as a fresh edge")
     void keepsBestOffersAsListingsComeAndGo() {
         MarketState market = new MarketState(Map.of(10, 1), 2);
         market.add(bike(1, 50_000), WANTS_BIKE);
@@ -30,6 +30,8 @@ class MarketStateTest {
         market.drainFresh();
         market.remove(4);
         assertArrayEquals(new int[] {2, 3}, market.incoming(1));
-        assertEquals(Set.of(1, 2, 3), market.drainFresh());
+        MarketState.Fresh fresh = market.drainFresh();
+        assertEquals(Set.of(), fresh.listings());
+        assertEquals(Map.of(1, Set.of(3), 2, Set.of(3), 3, Set.of(1)), fresh.edges());
     }
 }

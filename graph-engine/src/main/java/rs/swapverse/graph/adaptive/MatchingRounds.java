@@ -10,6 +10,7 @@ import java.util.Map;
 import java.util.Set;
 import rs.swapverse.graph.Cycle;
 import rs.swapverse.graph.solver.Budget;
+import rs.swapverse.graph.solver.GreedySolver;
 import rs.swapverse.graph.solver.PackingSolver;
 import rs.swapverse.graph.solver.Solution;
 import rs.swapverse.graph.weight.FreshCycleSearch;
@@ -19,7 +20,7 @@ import rs.swapverse.graph.weight.MarketState;
  * Rounds of the live market: every few minutes, the exchanges made possible by fresh listings are
  * proposed, and the listings in a proposal are locked until everyone answers.
  *
- * <p>One round: take the fresh listings, find the cycles through them among free listings
+ * <p>One round: take what is fresh, find the cycles through it among free listings
  * ({@link FreshCycleSearch}), pack them with a {@link PackingSolver} and turn each chosen cycle into a
  * proposal. Then:
  *
@@ -39,8 +40,10 @@ public final class MatchingRounds {
     public record Proposal(int id, Cycle cycle) {}
 
     /** What one round did. */
-    public record Round(List<Proposal> proposals, int freshListings, int candidates, boolean searchComplete,
-                        Solution solution) {}
+    public record Round(List<Proposal> proposals, int freshListings, int freshEdges, int candidates,
+                        boolean searchComplete, Solution solution) {}
+
+    private static final PackingSolver GREEDY = new GreedySolver();
 
     private final MarketState market;
     private final PackingSolver solver;
@@ -50,17 +53,21 @@ public final class MatchingRounds {
     private final Map<Integer, Set<Integer>> acceptedBy = new HashMap<>();
     private int nextId = 1;
 
-    public MatchingRounds(MarketState market, PackingSolver solver, int k, int cyclesPerListing, long nodeBudget) {
+    public MatchingRounds(MarketState market, PackingSolver solver, int k, int cyclesPerListing, int cyclesPerEdge,
+                          long nodeBudget) {
         this.market = market;
         this.solver = solver;
-        this.search = new FreshCycleSearch(market, k, cyclesPerListing, nodeBudget);
+        this.search = new FreshCycleSearch(market, k, cyclesPerListing, cyclesPerEdge, nodeBudget);
     }
 
     /** Runs one round and returns the new proposals. */
     public Round run(Budget budget) {
-        Set<Integer> fresh = market.drainFresh();
+        MarketState.Fresh fresh = market.drainFresh();
         FreshCycleSearch.Result found = search.find(fresh, this::isFree);
-        Solution solution = solver.solve(found.cycles(), budget);
+        // the greedy packing is instant and guards against a solver that finds nothing within the budget
+        Solution greedy = GREEDY.solve(found.cycles());
+        Solution solved = solver.solve(found.cycles(), budget);
+        Solution solution = solved.value() >= greedy.value() ? solved : greedy;
         List<Proposal> proposals = new ArrayList<>();
         Set<Integer> owners = new HashSet<>();
         for (Cycle c : solution.cycles()) {
@@ -78,7 +85,9 @@ public final class MatchingRounds {
                 }
             }
         }
-        return new Round(List.copyOf(proposals), fresh.size(), found.cycles().size(), found.complete(), solution);
+        int freshEdges = fresh.edges().values().stream().mapToInt(Set::size).sum();
+        return new Round(List.copyOf(proposals), fresh.listings().size(), freshEdges, found.cycles().size(),
+                found.complete(), solution);
     }
 
     /**

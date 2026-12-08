@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -26,13 +27,21 @@ import java.util.Set;
  *       index, which may bring in an offer that was just outside them before.
  * </ul>
  *
- * <p>The state also tracks which listings are <b>fresh</b>: new ones, and receivers that got a new
- * incoming edge. A cycle that was not possible before must use a new edge, and every new edge ends in
- * a fresh listing, so searching from fresh listings only finds every new cycle.
+ * <p>The state also tracks what is <b>fresh</b> since the last round: new listings (with all their
+ * edges), listings marked fresh again (for example released from a proposal), and single new edges
+ * that came in when a receiver was refilled. A cycle that was not possible before must use a new
+ * edge, and every new edge either touches a fresh listing or is a fresh edge, so searching from them
+ * only finds every new cycle. Refills are frequent (every removal refills up to {@code limit}
+ * receivers), which is why they are tracked as edges: a search through one edge is far cheaper than
+ * one through a whole listing.
  */
 public final class MarketState {
-    /** In-person radius above which a receiver is treated as reachable from anywhere (cell scan bound). */
-    static final double WIDE_RADIUS_KM = 200;
+    /**
+     * In-person receivers are indexed in tiers by their radius: a new offer scans the cells within
+     * each tier's bound only for the receivers of that tier. Radii above the last bound are treated as
+     * reachable from anywhere.
+     */
+    static final double[] RADIUS_TIERS_KM = {50, 200};
 
     private final Map<Integer, Integer> parentOf;
     private final int limit;
@@ -49,11 +58,25 @@ public final class MarketState {
     private final Map<AnywhereKey, Set<Integer>> receiversAnywhere = new HashMap<>();
 
     /** A wanted category (or, with {@code parent}, the parent of one) in one map cell. */
-    private record CellKey(int category, boolean parent, long cell) {}
+    private record CellKey(int category, boolean parent, int tier, long cell) {}
 
     /** A wanted category reachable from anywhere: in person with a wide radius, or by courier only. */
     private record AnywhereKey(int category, boolean parent, boolean courierOnly) {}
     private final Set<Integer> fresh = new LinkedHashSet<>();
+    /** Receiver → offers that newly entered its best offers by a refill. */
+    private final Map<Integer, Set<Integer>> freshEdges = new LinkedHashMap<>();
+
+    /** What changed since the last round: whole listings, and single edges (receiver → new offers). */
+    public record Fresh(Set<Integer> listings, Map<Integer, Set<Integer>> edges) {
+        public Fresh {
+            listings = Collections.unmodifiableSet(listings);
+            edges = Collections.unmodifiableMap(edges);
+        }
+
+        public boolean isEmpty() {
+            return listings.isEmpty() && edges.isEmpty();
+        }
+    }
 
     public MarketState(Map<Integer, Integer> parentOf, int limit) {
         if (limit < 1) {
@@ -62,6 +85,33 @@ public final class MarketState {
         this.parentOf = Map.copyOf(parentOf);
         this.limit = limit;
         this.index = new CompatibilityIndex(List.of(), parentOf);
+    }
+
+    /**
+     * The market of a snapshot, built in bulk (in parallel), as when the service starts. Equal to
+     * adding the listings one by one, but much faster. No listing is fresh afterwards.
+     */
+    public static MarketState build(List<Offer> offers, Map<Integer, Wish> wishByListing, Map<Integer, Integer> parentOf,
+                                    int limit) {
+        MarketState state = new MarketState(parentOf, limit);
+        for (Offer o : offers) {
+            Wish wish = wishByListing.get(o.listingId());
+            if (wish == null) {
+                throw new IllegalArgumentException("No wish for listing " + o.listingId());
+            }
+            state.index.add(o);
+            state.wishes.put(o.listingId(), wish);
+            state.listingsOfOwner.computeIfAbsent(o.ownerId(), x -> new ArrayList<>()).add(o.listingId());
+            state.indexReceiver(o, wish, true);
+            state.outTo.put(o.listingId(), new HashSet<>());
+        }
+        List<List<CompatibilityIndex.Incoming>> incoming = offers.parallelStream()
+                .map(b -> state.index.incoming(b, wishByListing.get(b.listingId()), limit))
+                .toList();
+        for (int i = 0; i < offers.size(); i++) {
+            state.setIncoming(offers.get(i).listingId(), incoming.get(i));
+        }
+        return state;
     }
 
     /** Adds a listing with the wish of its owner and updates the edges around it. */
@@ -98,9 +148,18 @@ public final class MarketState {
         }
         inLevel.remove(listingId);
         fresh.remove(listingId);
+        freshEdges.remove(listingId);
         for (int b : outTo.remove(listingId)) {
+            Set<Integer> before = new HashSet<>();
+            for (int a : inFrom.get(b)) {
+                before.add(a);
+            }
             setIncoming(b, index.incoming(index.offer(b), wishes.get(b), limit));
-            fresh.add(b);
+            for (int a : inFrom.get(b)) {
+                if (!before.contains(a)) {
+                    freshEdges.computeIfAbsent(b, r -> new LinkedHashSet<>()).add(a);
+                }
+            }
         }
     }
 
@@ -111,11 +170,27 @@ public final class MarketState {
         }
     }
 
-    /** Returns the fresh listings and forgets them. */
-    public Set<Integer> drainFresh() {
-        Set<Integer> out = new LinkedHashSet<>(fresh);
+    /** Returns what is fresh since the last call and forgets it. */
+    public Fresh drainFresh() {
+        Set<Integer> listings = new LinkedHashSet<>(fresh);
+        Map<Integer, Set<Integer>> edges = new LinkedHashMap<>();
+        freshEdges.forEach((b, froms) -> {
+            if (listings.contains(b) || !wishes.containsKey(b)) {
+                return; // covered by the whole listing, or gone
+            }
+            Set<Integer> live = new LinkedHashSet<>();
+            for (int a : froms) {
+                if (!listings.contains(a) && level(a, b) > 0) {
+                    live.add(a);
+                }
+            }
+            if (!live.isEmpty()) {
+                edges.put(b, live);
+            }
+        });
         fresh.clear();
-        return out;
+        freshEdges.clear();
+        return new Fresh(listings, edges);
     }
 
     public boolean contains(int listingId) {
@@ -173,6 +248,10 @@ public final class MarketState {
         }
         int[] from = inFrom.get(b);
         byte[] levels = inLevel.get(b);
+        if (from.length == limit
+                && CompatibilityIndex.ranksAbove(index.offer(from[limit - 1]), levels[limit - 1], x, level, receiver, wish)) {
+            return; // most receivers: x does not beat the worst kept offer
+        }
         int pos = 0;
         while (pos < from.length
                 && CompatibilityIndex.ranksAbove(index.offer(from[pos]), levels[pos], x, level, receiver, wish)) {
@@ -223,22 +302,27 @@ public final class MarketState {
     private Set<Integer> candidateReceivers(Offer x) {
         Set<Integer> out = new HashSet<>();
         Integer parent = parentOf.get(x.categoryId());
-        double dLat = WIDE_RADIUS_KM / CompatibilityIndex.KM_PER_DEGREE;
-        double widest = Math.min(89.0, Math.max(Math.abs(x.latitude() - dLat), Math.abs(x.latitude() + dLat)));
-        double dLon = WIDE_RADIUS_KM / (CompatibilityIndex.KM_PER_DEGREE * Math.cos(Math.toRadians(widest)));
-        int latLo = CompatibilityIndex.latCell(x.latitude() - dLat);
-        int latHi = CompatibilityIndex.latCell(x.latitude() + dLat);
-        int lonLo = CompatibilityIndex.lonCell(x.longitude() - dLon);
-        int lonHi = CompatibilityIndex.lonCell(x.longitude() + dLon);
         for (int k = 0; k < 2; k++) {
             boolean viaParent = k == 1;
             if (viaParent && parent == null) {
                 continue;
             }
             int category = viaParent ? parent : x.categoryId();
-            for (int la = latLo; la <= latHi; la++) {
-                for (int lo = lonLo; lo <= lonHi; lo++) {
-                    out.addAll(receiversByCell.getOrDefault(new CellKey(category, viaParent, CompatibilityIndex.cell(la, lo)), Set.of()));
+            for (int tier = 0; tier < RADIUS_TIERS_KM.length; tier++) {
+                double radius = RADIUS_TIERS_KM[tier];
+                double dLat = radius / CompatibilityIndex.KM_PER_DEGREE;
+                double widest = Math.min(89.0, Math.max(Math.abs(x.latitude() - dLat), Math.abs(x.latitude() + dLat)));
+                double dLon = radius / (CompatibilityIndex.KM_PER_DEGREE * Math.cos(Math.toRadians(widest)));
+                int latHi = CompatibilityIndex.latCell(x.latitude() + dLat);
+                int lonLo = CompatibilityIndex.lonCell(x.longitude() - dLon);
+                int lonHi = CompatibilityIndex.lonCell(x.longitude() + dLon);
+                for (int la = CompatibilityIndex.latCell(x.latitude() - dLat); la <= latHi; la++) {
+                    for (int lo = lonLo; lo <= lonHi; lo++) {
+                        Set<Integer> found = receiversByCell.get(new CellKey(category, viaParent, tier, CompatibilityIndex.cell(la, lo)));
+                        if (found != null) {
+                            out.addAll(found);
+                        }
+                    }
                 }
             }
             out.addAll(receiversAnywhere.getOrDefault(new AnywhereKey(category, viaParent, false), Set.of()));
@@ -258,7 +342,11 @@ public final class MarketState {
                 parents.add(parent);
             }
         }
-        boolean wide = !(wish.maxDistanceKm() <= WIDE_RADIUS_KM);
+        int tier = 0;
+        while (tier < RADIUS_TIERS_KM.length && !(wish.maxDistanceKm() <= RADIUS_TIERS_KM[tier])) {
+            tier++;
+        }
+        boolean wide = tier == RADIUS_TIERS_KM.length;
         long cell = CompatibilityIndex.cell(CompatibilityIndex.latCell(b.latitude()), CompatibilityIndex.lonCell(b.longitude()));
         for (int k = 0; k < 2; k++) {
             boolean viaParent = k == 1;
@@ -266,7 +354,7 @@ public final class MarketState {
                 if (wide) {
                     update(receiversAnywhere, new AnywhereKey(category, viaParent, false), b.listingId(), add);
                 } else {
-                    update(receiversByCell, new CellKey(category, viaParent, cell), b.listingId(), add);
+                    update(receiversByCell, new CellKey(category, viaParent, tier, cell), b.listingId(), add);
                     if (b.courier()) {
                         update(receiversAnywhere, new AnywhereKey(category, viaParent, true), b.listingId(), add);
                     }
