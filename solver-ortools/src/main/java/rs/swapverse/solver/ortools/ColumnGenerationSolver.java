@@ -27,14 +27,17 @@ import rs.swapverse.graph.solver.Solution;
  * Cycle packing for long cycles (K up to 10) without enumerating all cycles.
  *
  * <ol>
- *   <li><b>Short cycles exactly.</b> All cycles of length at most 3 are enumerated and packed with
- *       CP-SAT. This solution is the starting point, so a larger K can never give a worse result.
+ *   <li><b>Short cycles.</b> For K &le; 3 all cycles are enumerated and packed with CP-SAT. For a
+ *       larger K the heaviest cycles of length at most 3 (up to a cap, since their number grows
+ *       quickly with market density) only seed the LP.
  *   <li><b>Column generation.</b> Solve the LP relaxation of the cycle formulation (GLOP) over the
  *       cycles found so far, read the dual price π(u) of every owner and let {@link PricingSearch}
  *       add cycles with W(c) − Σ π(u) &gt; 0. When pricing finds none, the LP value is an upper bound
  *       on the optimum of the whole problem.
  *   <li><b>LP diving.</b> Cycles the LP takes more than half of are fixed to 1 and the LP is re-solved until its
  *       solution is integral. This incumbent LB is usually very close to the LP value.
+ *   <li><b>Early stop.</b> If the incumbent is within the acceptable gap of the LP bound, it is
+ *       returned right away.
  *   <li><b>Reduced-cost enumeration.</b> With LP optimal, every integer solution S satisfies
  *       value(S) ≤ LP + Σ_{c ∈ S} rc(c), and all reduced costs rc(c) are ≤ 0. A cycle with
  *       rc(c) &lt; −(LP − LB) therefore cannot be part of a better solution. Pricing collects
@@ -50,11 +53,12 @@ public final class ColumnGenerationSolver {
                          boolean enumerationComplete) {}
 
     private static final int BASE_K = 3;
-    private static final double BASE_SHARE = 0.25;
-    private static final double GENERATION_SHARE = 0.35;
-    private static final double SUPPORT_SHARE = 0.2;
+    private static final double BASE_SHARE = 0.1;
+    private static final double GENERATION_SHARE = 0.5;
+    private static final double SUPPORT_SHARE = 0.15;
     private static final double ENUMERATION_SHARE = 0.05;
     private static final int ENUMERATION_CAP = 30_000;
+    private static final int BASE_CAP = 20_000;
 
     private final int columnsPerIteration;
     private final CpSatSolver integerSolver;
@@ -75,6 +79,15 @@ public final class ColumnGenerationSolver {
     }
 
     public Result solve(Graph graph, int k, Budget budget) {
+        return solve(graph, k, budget, 0);
+    }
+
+    /**
+     * Like {@link #solve(Graph, int, Budget)}, but stops as soon as the incumbent is within
+     * {@code acceptableGap} of the proven LP bound. With weights M + level, a gap below M means
+     * that no solution can include more traders than the one returned.
+     */
+    public Result solve(Graph graph, int k, Budget budget, long acceptableGap) {
         long start = System.nanoTime();
         long total = budget.timeLimit().toNanos();
         long baseEnd = start + (long) (total * BASE_SHARE);
@@ -83,22 +96,24 @@ public final class ColumnGenerationSolver {
         long enumerationEnd = start + (long) (total * (BASE_SHARE + GENERATION_SHARE + SUPPORT_SHARE + ENUMERATION_SHARE));
         long deadline = start + total;
 
-        // 0. Short cycles exactly: every cycle of length <= BASE_K and the best packing of them.
-        List<Cycle> base = BoundedCycleFinder.find(graph, Math.min(k, BASE_K));
-        Solution baseSolution = integerSolver.solve(base, Budget.of(until(baseEnd)));
+        // 0. Short cycles. For K <= BASE_K they are the whole problem and are packed exactly.
         if (k <= BASE_K) {
-            Solution s = rename(baseSolution, start);
-            return new Result(s, Double.NaN, false, 0, base.size(), true);
+            List<Cycle> all = BoundedCycleFinder.find(graph, k);
+            Solution s = rename(integerSolver.solve(all, Budget.of(until(deadline))), start);
+            return new Result(s, Double.NaN, false, 0, all.size(), true);
         }
+        //    Otherwise the heaviest of them (at most BASE_CAP) only seed the LP.
+        List<Cycle> base = PricingSearch.find(graph, BASE_K, Map.of(), BASE_CAP, Double.NEGATIVE_INFINITY,
+                until(baseEnd)).cycles();
 
-        // 1. Column generation for longer cycles, starting from all short ones.
+        // 1. Column generation for longer cycles, starting from the short ones.
         Map<String, Cycle> columns = new LinkedHashMap<>();
         Map<Integer, Double> duals = Map.of();
         double lpValue = 0;
         boolean lpProven = false;
         int iterations = 0;
         LpMaster lp = new LpMaster();
-        Solution incumbent = baseSolution;
+        Solution incumbent = new Solution(name(), List.of(), 0, 0, false, Duration.ZERO, 0);
         try {
             base.forEach(c -> {
                 columns.put(c.canonicalKey(), c);
@@ -138,6 +153,14 @@ public final class ColumnGenerationSolver {
             lp.close();
         }
 
+        long floorLp = lpProven ? (long) Math.floor(lpValue + 1e-6) : Long.MAX_VALUE;
+        if (lpProven && floorLp - incumbent.value() <= acceptableGap) {
+            Solution s = new Solution(name(), incumbent.cycles(), incumbent.value(), Math.max(floorLp, incumbent.value()),
+                    incumbent.value() >= floorLp, Duration.ofNanos(System.nanoTime() - start), 0)
+                    .requireValid(List.copyOf(columns.values()));
+            return new Result(s, lpValue, true, iterations, columns.size(), false);
+        }
+
         // 3. Every cycle that can still improve on the incumbent (reduced-cost fixing).
         long lowerBound = incumbent.value();
         boolean enumerationComplete = false;
@@ -153,7 +176,8 @@ public final class ColumnGenerationSolver {
         List<Cycle> candidates = lpProven
                 ? improving(columns.values(), duals, lpValue - lowerBound, incumbent.cycles())
                 : List.copyOf(columns.values());
-        Solution integer = integerSolver.solve(candidates, Budget.of(until(deadline)), incumbent.cycles());
+        long target = lpProven ? Math.max(floorLp - acceptableGap, 0) : Long.MAX_VALUE;
+        Solution integer = integerSolver.solve(candidates, Budget.of(until(deadline)), incumbent.cycles(), target);
         if (integer.value() < incumbent.value()) {
             integer = incumbent;
         }
