@@ -1,0 +1,151 @@
+package rs.swapverse.graph.pricing;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.PriorityQueue;
+import java.util.Set;
+import java.util.TreeSet;
+import rs.swapverse.graph.Cycle;
+import rs.swapverse.graph.Graph;
+import rs.swapverse.graph.Tarjan;
+
+/**
+ * Pricing problem of column generation: find cycles that would improve the current LP solution.
+ *
+ * <p>The LP over the known cycles gives a dual price π(u) ≥ 0 for every owner u. A cycle c improves
+ * the LP iff its reduced cost W(c) − Σ_{u ∈ c} π(u) is positive. Every owner in a cycle gives exactly
+ * one listing, so the reduced cost splits over edges: edge a → b gets w(a, b) − π(owner(a)), and the
+ * reduced cost of a cycle is the sum over its edges.
+ *
+ * <p>The search is the bounded DFS of {@code BoundedCycleFinder} (canonical start, distinct owners,
+ * at most K listings, inside one strongly connected component) with one addition: a path is cut as
+ * soon as even the best possible continuation cannot make it positive, i.e. when
+ * {@code reduced(path) + remainingEdges · maxEdge ≤ threshold}. The threshold starts at 0 and rises to
+ * the worst kept cycle once {@code limit} cycles are kept, so only the most improving cycles are
+ * searched for. Without this cut the search would enumerate all cycles, which is infeasible for
+ * K up to 10.
+ */
+public final class PricingSearch {
+    /** Improving cycles found, best first, and whether the search finished within its node limit. */
+    public record Result(List<Cycle> cycles, boolean complete, long nodes) {}
+
+    private static final double EPS = 1e-6;
+
+    private final Graph g;
+    private final int k;
+    private final Map<Integer, Double> duals;
+    private final int limit;
+    private final long maxNodes;
+    private final PriorityQueue<Scored> best = new PriorityQueue<>(Comparator.comparingDouble(Scored::reduced));
+    private final List<Integer> path = new ArrayList<>();
+    private final Set<Integer> usedOwners = new HashSet<>();
+    private double maxEdge;
+    private long nodes;
+
+    private record Scored(Cycle cycle, double reduced) {}
+
+    private PricingSearch(Graph g, int k, Map<Integer, Double> duals, int limit, long maxNodes) {
+        this.g = g;
+        this.k = k;
+        this.duals = duals;
+        this.limit = limit;
+        this.maxNodes = maxNodes;
+    }
+
+    /**
+     * Returns up to {@code limit} cycles with the largest positive reduced cost under {@code duals}
+     * (owner → π; missing owners have π = 0). Stops after {@code maxNodes} search nodes; then
+     * {@code complete} is false and a missing cycle does not prove that none exists.
+     */
+    public static Result find(Graph g, int k, Map<Integer, Double> duals, int limit, long maxNodes) {
+        if (k < 2 || limit < 1) {
+            throw new IllegalArgumentException("k >= 2 and limit >= 1");
+        }
+        PricingSearch search = new PricingSearch(g, k, duals, limit, maxNodes);
+        boolean complete = search.run();
+        List<Cycle> cycles = search.best.stream()
+                .sorted(Comparator.comparingDouble(Scored::reduced).reversed())
+                .map(Scored::cycle)
+                .toList();
+        return new Result(cycles, complete, search.nodes);
+    }
+
+    private double reduced(int from, long weight) {
+        return weight - duals.getOrDefault(g.owner(from), 0.0);
+    }
+
+    private boolean run() {
+        for (int v : g.vertices()) {
+            for (Graph.Edge e : g.outgoing(v)) {
+                maxEdge = Math.max(maxEdge, reduced(v, e.weight()));
+            }
+        }
+        if (maxEdge <= EPS) {
+            return true; // no edge has positive reduced weight, so no cycle can
+        }
+        for (Set<Integer> component : Tarjan.components(g)) {
+            if (component.size() < 2) {
+                continue;
+            }
+            for (int start : new TreeSet<>(component)) {
+                path.add(start);
+                usedOwners.add(g.owner(start));
+                boolean finished = extend(component, start, start, 0.0, 0L);
+                path.clear();
+                usedOwners.clear();
+                if (!finished) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    /** Returns false if the node limit was reached. */
+    private boolean extend(Set<Integer> component, int start, int v, double reducedSoFar, long weightSoFar) {
+        if (++nodes > maxNodes) {
+            return false;
+        }
+        for (Graph.Edge e : g.outgoing(v)) {
+            int u = e.to();
+            double r = reducedSoFar + reduced(v, e.weight());
+            long w = weightSoFar + e.weight();
+            if (u == start) {
+                if (path.size() >= 2 && r > threshold()) {
+                    keep(new Cycle(path, usedOwners, w), r);
+                }
+                continue;
+            }
+            if (u <= start || path.size() >= k || !component.contains(u) || usedOwners.contains(g.owner(u))) {
+                continue;
+            }
+            int edgesLeft = k - path.size(); // edges still possible after u, including the closing one
+            if (r + edgesLeft * maxEdge <= threshold()) {
+                continue;
+            }
+            path.add(u);
+            usedOwners.add(g.owner(u));
+            boolean ok = extend(component, start, u, r, w);
+            path.removeLast();
+            usedOwners.remove(g.owner(u));
+            if (!ok) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private double threshold() {
+        return best.size() < limit ? EPS : best.peek().reduced();
+    }
+
+    private void keep(Cycle c, double reduced) {
+        best.add(new Scored(c, reduced));
+        if (best.size() > limit) {
+            best.poll();
+        }
+    }
+}
