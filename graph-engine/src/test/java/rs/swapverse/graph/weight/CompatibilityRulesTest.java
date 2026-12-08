@@ -1,0 +1,56 @@
+package rs.swapverse.graph.weight;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+class CompatibilityRulesTest {
+    // Category 10 "bikes" and 11 "scooters" share parent 1 "sport"; 20 "guitars" has parent 2.
+    private static final Map<Integer, Integer> PARENT = Map.of(10, 1, 11, 1, 20, 2);
+    private static final Offer RECEIVER = new Offer(100, 1, 20, Condition.GOOD, 50_000, 44.8, 20.4);
+    private static final Wish WANTS_BIKE = new Wish(Set.of(10), Condition.GOOD, 10_000, 50, Set.of());
+
+    private static Offer offer(int category, Condition condition, long value) {
+        return new Offer(200, 2, category, condition, value, 44.8, 20.5);
+    }
+
+    private static Optional<Integer> level(Offer a) {
+        return CompatibilityRules.level(a, RECEIVER, WANTS_BIKE, PARENT);
+    }
+
+    @Test
+    @DisplayName("Exact category, good enough condition and equal value is level 3")
+    void perfectFit() {
+        assertEquals(Optional.of(3), level(offer(10, Condition.LIKE_NEW, 52_000)));
+    }
+
+    @Test
+    @DisplayName("Missing exactly one condition of a perfect fit is level 2, missing more is level 1")
+    void partialFit() {
+        assertEquals(Optional.of(2), level(offer(11, Condition.GOOD, 50_000)));
+        assertEquals(Optional.of(1), level(offer(11, Condition.USED, 50_000)));
+    }
+
+    @Test
+    @DisplayName("Unrelated category, condition two steps worse or too much cash removes the edge")
+    void filter() {
+        assertTrue(level(offer(20, Condition.GOOD, 50_000)).isEmpty());
+        assertTrue(level(offer(10, Condition.DAMAGED, 50_000)).isEmpty());
+        assertTrue(level(offer(10, Condition.GOOD, 70_000)).isEmpty());
+    }
+
+    @Test
+    @DisplayName("One more trader always outweighs a better fit for fewer traders")
+    void moreTradersWin() {
+        int n = 6;
+        long fourPoorFits = 4 * CompatibilityRules.weight(1, n);
+        long threePerfectFits = 3 * CompatibilityRules.weight(3, n);
+
+        assertTrue(fourPoorFits > threePerfectFits);
+    }
+}
