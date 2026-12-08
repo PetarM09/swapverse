@@ -36,7 +36,7 @@ public final class CompatibilityIndex {
     public record Incoming(int from, int level) {}
 
     static final double CELL_KM = 50;
-    private static final double KM_PER_DEGREE = 111.2;
+    static final double KM_PER_DEGREE = 111.2;
     private static final double CELL_DEGREES = CELL_KM / KM_PER_DEGREE;
     private static final Comparator<Offer> BY_VALUE = Comparator.comparingLong(Offer::valueMinor);
 
@@ -67,6 +67,49 @@ public final class CompatibilityIndex {
             inPerson.put(category, sorted);
         });
         courier.forEach((category, list) -> byCourier.put(category, sortedByValue(list)));
+    }
+
+    /** Adds an offer to the index. Cost: one copy of its cell and courier lists. */
+    public void add(Offer o) {
+        if (byId.putIfAbsent(o.listingId(), o) != null) {
+            throw new IllegalArgumentException("Duplicate listing " + o.listingId());
+        }
+        Map<Long, Offer[]> cells = inPerson.computeIfAbsent(o.categoryId(), c -> new HashMap<>());
+        cells.merge(cell(latCell(o.latitude()), lonCell(o.longitude())), new Offer[] {o}, CompatibilityIndex::insert);
+        if (o.courier()) {
+            byCourier.merge(o.categoryId(), new Offer[] {o}, CompatibilityIndex::insert);
+        }
+    }
+
+    /** Removes the offer of listing {@code listingId}; returns it, or null if it was not indexed. */
+    public Offer remove(int listingId) {
+        Offer o = byId.remove(listingId);
+        if (o == null) {
+            return null;
+        }
+        Map<Long, Offer[]> cells = inPerson.get(o.categoryId());
+        cells.computeIfPresent(cell(latCell(o.latitude()), lonCell(o.longitude())), (k, list) -> without(list, o));
+        if (o.courier()) {
+            byCourier.computeIfPresent(o.categoryId(), (k, list) -> without(list, o));
+        }
+        return o;
+    }
+
+    public Offer offer(int listingId) {
+        return byId.get(listingId);
+    }
+
+    /**
+     * True if {@code a} ranks above {@code b} as an offer to {@code receiver} (same order as
+     * {@link #incoming}: favourite, level, value difference, distance, listing id).
+     */
+    public static boolean ranksAbove(Offer a, int levelA, Offer b, int levelB, Offer receiver, Wish wish) {
+        return Search.BETTER_FIRST.compare(candidate(a, levelA, receiver, wish), candidate(b, levelB, receiver, wish)) < 0;
+    }
+
+    private static Search.Candidate candidate(Offer a, int level, Offer receiver, Wish wish) {
+        return new Search.Candidate(a, level, Math.abs(a.valueMinor() - receiver.valueMinor()),
+                CompatibilityRules.distanceKm(a, receiver), wish.favourites().contains(a.listingId()));
     }
 
     /**
@@ -232,6 +275,31 @@ public final class CompatibilityIndex {
         return array;
     }
 
+    private static Offer[] insert(Offer[] list, Offer[] one) {
+        Offer o = one[0];
+        int at = Arrays.binarySearch(list, o, BY_VALUE.thenComparingInt(Offer::listingId));
+        int pos = -at - 1;
+        Offer[] out = new Offer[list.length + 1];
+        System.arraycopy(list, 0, out, 0, pos);
+        out[pos] = o;
+        System.arraycopy(list, pos, out, pos + 1, list.length - pos);
+        return out;
+    }
+
+    private static Offer[] without(Offer[] list, Offer o) {
+        int at = Arrays.binarySearch(list, o, BY_VALUE.thenComparingInt(Offer::listingId));
+        if (at < 0) {
+            return list;
+        }
+        if (list.length == 1) {
+            return null; // removes the entry
+        }
+        Offer[] out = new Offer[list.length - 1];
+        System.arraycopy(list, 0, out, 0, at);
+        System.arraycopy(list, at + 1, out, at, list.length - at - 1);
+        return out;
+    }
+
     private static int firstAtLeast(Offer[] list, long v) {
         int lo = 0;
         int hi = list.length;
@@ -246,15 +314,15 @@ public final class CompatibilityIndex {
         return lo;
     }
 
-    private static int latCell(double latitude) {
+    static int latCell(double latitude) {
         return (int) Math.floor(latitude / CELL_DEGREES);
     }
 
-    private static int lonCell(double longitude) {
+    static int lonCell(double longitude) {
         return (int) Math.floor(longitude / CELL_DEGREES);
     }
 
-    private static long cell(int latCell, int lonCell) {
+    static long cell(int latCell, int lonCell) {
         return ((long) latCell << 32) | (lonCell & 0xffffffffL);
     }
 }
