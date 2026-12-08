@@ -32,10 +32,13 @@ import rs.swapverse.graph.solver.Solution;
  *       quickly with market density) only seed the LP.
  *   <li><b>Column generation.</b> Solve the LP relaxation of the cycle formulation (GLOP) over the
  *       cycles found so far, read the dual price π(u) of every owner and let {@link PricingSearch}
- *       add cycles with W(c) − Σ π(u) &gt; 0. When pricing finds none, the LP value is an upper bound
- *       on the optimum of the whole problem.
+ *       add cycles with W(c) − Σ π(u) &gt; 0. A fast heuristic search is tried first and the exact one
+ *       only when it finds nothing. When the exact search finds none, the LP value is an upper bound
+ *       on the optimum of the whole problem; before that, every complete exact round still gives the
+ *       Lagrangian bound LP + (owners / 2) · max rc.
  *   <li><b>LP diving.</b> Cycles the LP takes more than half of are fixed to 1 and the LP is re-solved until its
- *       solution is integral. This incumbent LB is usually very close to the LP value.
+ *       solution is integral, pricing new cycles among the owners not fixed yet before each step. This
+ *       incumbent LB is usually very close to the LP value.
  *   <li><b>Early stop.</b> If the incumbent is within the acceptable gap of the LP bound, it is
  *       returned right away.
  *   <li><b>Reduced-cost enumeration.</b> With LP optimal, every integer solution S satisfies
@@ -58,7 +61,8 @@ public final class ColumnGenerationSolver {
     private static final double SUPPORT_SHARE = 0.15;
     private static final double ENUMERATION_SHARE = 0.05;
     private static final int ENUMERATION_CAP = 30_000;
-    private static final int BASE_CAP = 20_000;
+    private static final int BASE_CAP = 2_000;
+    private static final int BEAM = 3;
 
     private final int columnsPerIteration;
     private final CpSatSolver integerSolver;
@@ -112,6 +116,8 @@ public final class ColumnGenerationSolver {
         double lpValue = 0;
         boolean lpProven = false;
         int iterations = 0;
+        long maxCycles = graph.vertices().stream().map(graph::owner).distinct().count() / 2;
+        double lagrangeBound = Double.POSITIVE_INFINITY;
         LpMaster lp = new LpMaster();
         Solution incumbent = new Solution(name(), List.of(), 0, 0, false, Duration.ZERO, 0);
         try {
@@ -125,17 +131,21 @@ public final class ColumnGenerationSolver {
             }
             while (System.nanoTime() < generationEnd) {
                 iterations++;
-                PricingSearch.Result priced = PricingSearch.find(graph, k, duals, columnsPerIteration, until(generationEnd));
-                int added = 0;
-                for (Cycle c : priced.cycles()) {
-                    if (columns.putIfAbsent(c.canonicalKey(), c) == null) {
-                        lp.add(c);
-                        added++;
-                    }
-                }
+                // Cheap heuristic pricing first; the exact search only when it finds nothing.
+                int added = addNew(PricingSearch.findGreedy(graph, k, duals, columnsPerIteration, BEAM,
+                        until(generationEnd)), columns, lp);
                 if (added == 0) {
-                    lpProven = priced.complete();
-                    break;
+                    PricingSearch.Result exact = PricingSearch.find(graph, k, duals, columnsPerIteration, until(generationEnd));
+                    added = addNew(exact, columns, lp);
+                    if (exact.complete() && added > 0) {
+                        // Every cycle has rc <= the best one found, and a solution has at most maxCycles cycles.
+                        double bestRc = reducedCost(exact.cycles().getFirst(), duals);
+                        lagrangeBound = Math.min(lagrangeBound, lpValue + maxCycles * bestRc);
+                    }
+                    if (added == 0) {
+                        lpProven = exact.complete();
+                        break;
+                    }
                 }
                 lpValue = lp.solve();
                 duals = lp.duals();
@@ -143,7 +153,7 @@ public final class ColumnGenerationSolver {
             // 2. A better lower bound by LP diving: repeatedly fix the cycles the LP takes (almost)
             //    fully and re-solve, until the LP solution is integral.
             if (!columns.isEmpty()) {
-                List<Cycle> dived = lp.dive(supportEnd);
+                List<Cycle> dived = lp.dive(supportEnd, diveRepricer(graph, k, columns, supportEnd));
                 long value = dived.stream().mapToLong(Cycle::weight).sum();
                 if (value > incumbent.value()) {
                     incumbent = new Solution("dive", dived, value, Math.max(value, incumbent.upperBound()), false, Duration.ZERO, 0);
@@ -185,6 +195,8 @@ public final class ColumnGenerationSolver {
         long upper = trivialBound(graph);
         if (lpProven) {
             upper = Math.min(upper, (long) Math.floor(lpValue + 1e-6));
+        } else if (lagrangeBound < upper) {
+            upper = (long) Math.floor(lagrangeBound + 1e-6);
         }
         upper = proven ? integer.value() : Math.max(upper, integer.value());
         Solution solution = new Solution(name(), integer.cycles(), integer.value(), upper, integer.value() == upper,
@@ -193,12 +205,27 @@ public final class ColumnGenerationSolver {
         return new Result(solution, lpValue, lpProven, iterations, candidates.size(), enumerationComplete);
     }
 
+    private static int addNew(PricingSearch.Result priced, Map<String, Cycle> columns, LpMaster lp) {
+        int added = 0;
+        for (Cycle c : priced.cycles()) {
+            if (columns.putIfAbsent(c.canonicalKey(), c) == null) {
+                lp.add(c);
+                added++;
+            }
+        }
+        return added;
+    }
+
+    private static double reducedCost(Cycle c, Map<Integer, Double> duals) {
+        return c.weight() - c.owners().stream().mapToDouble(o -> duals.getOrDefault(o, 0.0)).sum();
+    }
+
     /** Cycles with reduced cost at least −gap, plus the hint; the rest cannot beat the lower bound. */
     private static List<Cycle> improving(Collection<Cycle> columns, Map<Integer, Double> duals, double gap, List<Cycle> hint) {
         Map<String, Cycle> kept = new LinkedHashMap<>();
         hint.forEach(c -> kept.put(c.canonicalKey(), c));
         for (Cycle c : columns) {
-            double rc = c.weight() - c.owners().stream().mapToDouble(o -> duals.getOrDefault(o, 0.0)).sum();
+            double rc = reducedCost(c, duals);
             if (rc >= -gap - 1e-6) {
                 kept.putIfAbsent(c.canonicalKey(), c);
             }
@@ -213,6 +240,48 @@ public final class ColumnGenerationSolver {
 
     private static Duration until(long deadline) {
         return Duration.ofNanos(Math.max(deadline - System.nanoTime(), 1_000_000L));
+    }
+
+    /** New cycles among owners not yet used, under the given duals (empty if there are none). */
+    @FunctionalInterface
+    private interface Repricer {
+        List<Cycle> price(Map<Integer, Double> duals, Set<Integer> usedOwners);
+    }
+
+    /**
+     * Repricer for the dive: heuristic pricing on the graph without the listings of owners already
+     * fixed. Only cycles that are not columns yet are returned (and recorded in {@code columns}).
+     */
+    private Repricer diveRepricer(Graph graph, int k, Map<String, Cycle> columns, long deadline) {
+        Graph residual = new Graph();
+        Map<Integer, List<Integer>> listingsOf = new HashMap<>();
+        for (int v : graph.vertices()) {
+            residual.vertex(v, graph.owner(v));
+            listingsOf.computeIfAbsent(graph.owner(v), o -> new ArrayList<>()).add(v);
+        }
+        for (int v : graph.vertices()) {
+            for (Graph.Edge e : graph.outgoing(v)) {
+                residual.edge(v, e.to(), e.weight());
+            }
+        }
+        Set<Integer> removed = new HashSet<>();
+        return (duals, usedOwners) -> {
+            for (int owner : usedOwners) {
+                if (removed.add(owner)) {
+                    listingsOf.getOrDefault(owner, List.of()).forEach(residual::removeVertex);
+                }
+            }
+            if (residual.edgeCount() == 0 || System.nanoTime() >= deadline) {
+                return List.of();
+            }
+            List<Cycle> fresh = new ArrayList<>();
+            for (Cycle c : PricingSearch.findGreedy(residual, k, duals, columnsPerIteration, BEAM, until(deadline)).cycles()) {
+                if (columns.putIfAbsent(c.canonicalKey(), c) == null) {
+                    fresh.add(c);
+                }
+            }
+            return fresh;
+        };
     }
 
     /** LP relaxation of the cycle formulation; columns are added in place and the LP is re-solved. */
@@ -241,13 +310,21 @@ public final class ColumnGenerationSolver {
          * LP diving: fix every cycle with x &gt; 0.5 to 1, or else the one with the largest fractional
          * x, re-solve, and repeat until the LP solution is integral or time runs out. Cycles above 0.5
          * are pairwise owner-disjoint (two of them would exceed 1 on a shared owner), so fixing them
-         * together keeps the LP feasible. Bounds are restored afterwards.
+         * together keeps the LP feasible. Before each step {@code repricer} may add cycles among the
+         * owners not fixed yet, so the dive is not limited to the columns generated so far. Bounds
+         * are restored afterwards.
          */
-        List<Cycle> dive(long deadline) {
+        List<Cycle> dive(long deadline, Repricer repricer) {
             List<Integer> fixed = new ArrayList<>();
+            Set<Integer> usedOwners = new HashSet<>();
             try {
                 while (System.nanoTime() < deadline) {
                     solve();
+                    List<Cycle> priced = repricer.price(duals(), usedOwners);
+                    if (!priced.isEmpty()) {
+                        priced.forEach(this::add);
+                        solve();
+                    }
                     double[] x = new double[vars.size()];
                     for (int i = 0; i < x.length; i++) {
                         x[i] = vars.get(i).solutionValue(); // read all values before changing the model
@@ -273,6 +350,7 @@ public final class ColumnGenerationSolver {
                     for (int i : toFix) {
                         vars.get(i).setLb(1);
                         fixed.add(i);
+                        usedOwners.addAll(cycles.get(i).owners());
                     }
                 }
                 List<Cycle> chosen = new ArrayList<>();
