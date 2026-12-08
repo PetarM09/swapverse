@@ -1,7 +1,9 @@
 package rs.swapverse.graph.pricing;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -23,7 +25,9 @@ import rs.swapverse.graph.Tarjan;
  * <p>The search is the bounded DFS of {@code BoundedCycleFinder} (canonical start, distinct owners,
  * at most K listings, inside one strongly connected component) with one addition: a path is cut as
  * soon as even the best possible continuation cannot make it positive, i.e. when
- * {@code reduced(path) + remainingEdges · maxEdge ≤ threshold}. The threshold starts at 0 and rises to
+ * {@code reduced(path) + reach[edgesLeft][v] ≤ threshold}. Here {@code reach[s][v]} is the largest
+ * reduced weight of any walk of 1..s edges leaving v, computed once per call by dynamic programming
+ * in O(K·|E|); it ignores owners and simplicity, so it never cuts an improving cycle. The threshold starts at 0 and rises to
  * the worst kept cycle once {@code limit} cycles are kept, so only the most improving cycles are
  * searched for. Without this cut the search would enumerate all cycles, which is infeasible for
  * K up to 10.
@@ -42,7 +46,8 @@ public final class PricingSearch {
     private final PriorityQueue<Scored> best = new PriorityQueue<>(Comparator.comparingDouble(Scored::reduced));
     private final List<Integer> path = new ArrayList<>();
     private final Set<Integer> usedOwners = new HashSet<>();
-    private double maxEdge;
+    private double[][] reach; // reach[s][index of v]
+    private final Map<Integer, Integer> indexOf = new HashMap<>();
     private long nodes;
 
     private record Scored(Cycle cycle, double reduced) {}
@@ -78,13 +83,13 @@ public final class PricingSearch {
     }
 
     private boolean run() {
-        for (int v : g.vertices()) {
-            for (Graph.Edge e : g.outgoing(v)) {
-                maxEdge = Math.max(maxEdge, reduced(v, e.weight()));
-            }
+        computeReach();
+        boolean anyPositive = false;
+        for (double r : reach[k]) {
+            anyPositive |= r > EPS;
         }
-        if (maxEdge <= EPS) {
-            return true; // no edge has positive reduced weight, so no cycle can
+        if (!anyPositive) {
+            return true; // no walk of at most K edges has positive reduced weight, so no cycle can
         }
         for (Set<Integer> component : Tarjan.components(g)) {
             if (component.size() < 2) {
@@ -123,7 +128,7 @@ public final class PricingSearch {
                 continue;
             }
             int edgesLeft = k - path.size(); // edges still possible after u, including the closing one
-            if (r + edgesLeft * maxEdge <= threshold()) {
+            if (r + reach[edgesLeft][indexOf.get(u)] <= threshold()) {
                 continue;
             }
             path.add(u);
@@ -136,6 +141,27 @@ public final class PricingSearch {
             }
         }
         return true;
+    }
+
+    /** reach[s][v] = max reduced weight of a walk with 1..s edges starting at v. */
+    private void computeReach() {
+        List<Integer> vs = g.vertices();
+        for (int i = 0; i < vs.size(); i++) {
+            indexOf.put(vs.get(i), i);
+        }
+        reach = new double[k + 1][vs.size()];
+        Arrays.fill(reach[0], Double.NEGATIVE_INFINITY);
+        for (int s = 1; s <= k; s++) {
+            for (int i = 0; i < vs.size(); i++) {
+                int v = vs.get(i);
+                double bestWalk = Double.NEGATIVE_INFINITY;
+                for (Graph.Edge e : g.outgoing(v)) {
+                    double tail = Math.max(0.0, reach[s - 1][indexOf.get(e.to())]);
+                    bestWalk = Math.max(bestWalk, reduced(v, e.weight()) + tail);
+                }
+                reach[s][i] = bestWalk;
+            }
+        }
     }
 
     private double threshold() {
