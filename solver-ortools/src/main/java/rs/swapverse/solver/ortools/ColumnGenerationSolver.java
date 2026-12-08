@@ -11,27 +11,29 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import rs.swapverse.graph.BoundedCycleFinder;
 import rs.swapverse.graph.Cycle;
 import rs.swapverse.graph.Graph;
 import rs.swapverse.graph.pricing.PricingSearch;
 import rs.swapverse.graph.solver.Budget;
-import rs.swapverse.graph.solver.GreedySolver;
 import rs.swapverse.graph.solver.Solution;
 
 /**
  * Cycle packing for long cycles (K up to 10) without enumerating all cycles.
  *
  * <ol>
+ *   <li><b>Short cycles exactly.</b> All cycles of length at most 3 are enumerated and packed with
+ *       CP-SAT. This solution is the starting point, so a larger K can never give a worse result.
  *   <li><b>Column generation.</b> Solve the LP relaxation of the cycle formulation (GLOP) over the
  *       cycles found so far, read the dual price π(u) of every owner and let {@link PricingSearch}
  *       add cycles with W(c) − Σ π(u) &gt; 0. When pricing finds none, the LP value is an upper bound
  *       on the optimum of the whole problem.
- *   <li><b>First integer solution.</b> Greedy over the generated cycles gives a lower bound LB.
  *   <li><b>Reduced-cost enumeration.</b> With LP optimal, every integer solution S satisfies
  *       value(S) ≤ LP + Σ_{c ∈ S} rc(c), and all reduced costs rc(c) are ≤ 0. A cycle with
- *       rc(c) &lt; −(LP − LB) therefore cannot be part of a solution better than LB. Pricing collects
+ *       rc(c) &lt; −(LP − LB), where LB is the short-cycle solution, therefore cannot be part of a
+ *       better solution. Pricing collects
  *       all remaining cycles (rc ≥ −(LP − LB)).
- *   <li><b>Integer solve.</b> CP-SAT over those cycles, started from the greedy solution. If the
+ *   <li><b>Integer solve.</b> CP-SAT over those cycles, started from the short-cycle solution. If the
  *       enumeration was complete and CP-SAT proves optimality on that set, the result is a proven
  *       global optimum; otherwise the LP value is reported as the upper bound.
  * </ol>
@@ -41,15 +43,17 @@ public final class ColumnGenerationSolver {
     public record Result(Solution solution, double lpValue, boolean lpProven, int iterations, int columns,
                          boolean enumerationComplete) {}
 
-    private static final double GENERATION_SHARE = 0.5;
-    private static final double ENUMERATION_SHARE = 0.2;
+    private static final int BASE_K = 3;
+    private static final double BASE_SHARE = 0.3;
+    private static final double GENERATION_SHARE = 0.4;
+    private static final double ENUMERATION_SHARE = 0.1;
     private static final int ENUMERATION_CAP = 30_000;
 
     private final int columnsPerIteration;
     private final CpSatSolver integerSolver;
 
     public ColumnGenerationSolver() {
-        this(50, 1);
+        this(200, 1);
     }
 
     public ColumnGenerationSolver(int columnsPerIteration, int workers) {
@@ -65,39 +69,58 @@ public final class ColumnGenerationSolver {
     public Result solve(Graph graph, int k, Budget budget) {
         long start = System.nanoTime();
         long total = budget.timeLimit().toNanos();
-        long generationEnd = start + (long) (total * GENERATION_SHARE);
-        long enumerationEnd = start + (long) (total * (GENERATION_SHARE + ENUMERATION_SHARE));
+        long baseEnd = start + (long) (total * BASE_SHARE);
+        long generationEnd = start + (long) (total * (BASE_SHARE + GENERATION_SHARE));
+        long enumerationEnd = start + (long) (total * (BASE_SHARE + GENERATION_SHARE + ENUMERATION_SHARE));
         long deadline = start + total;
 
-        // 1. Column generation.
+        // 0. Short cycles exactly: every cycle of length <= BASE_K and the best packing of them.
+        List<Cycle> base = BoundedCycleFinder.find(graph, Math.min(k, BASE_K));
+        Solution baseSolution = integerSolver.solve(base, Budget.of(until(baseEnd)));
+        if (k <= BASE_K) {
+            Solution s = rename(baseSolution, start);
+            return new Result(s, Double.NaN, false, 0, base.size(), true);
+        }
+
+        // 1. Column generation for longer cycles, starting from all short ones.
         Map<String, Cycle> columns = new LinkedHashMap<>();
         Map<Integer, Double> duals = Map.of();
         double lpValue = 0;
         boolean lpProven = false;
         int iterations = 0;
-        while (System.nanoTime() < generationEnd) {
-            iterations++;
-            PricingSearch.Result priced = PricingSearch.find(graph, k, duals, columnsPerIteration, until(generationEnd));
-            int added = 0;
-            for (Cycle c : priced.cycles()) {
-                if (columns.putIfAbsent(c.canonicalKey(), c) == null) {
-                    added++;
+        LpMaster lp = new LpMaster();
+        try {
+            base.forEach(c -> {
+                columns.put(c.canonicalKey(), c);
+                lp.add(c);
+            });
+            if (!base.isEmpty()) {
+                lpValue = lp.solve();
+                duals = lp.duals();
+            }
+            while (System.nanoTime() < generationEnd) {
+                iterations++;
+                PricingSearch.Result priced = PricingSearch.find(graph, k, duals, columnsPerIteration, until(generationEnd));
+                int added = 0;
+                for (Cycle c : priced.cycles()) {
+                    if (columns.putIfAbsent(c.canonicalKey(), c) == null) {
+                        lp.add(c);
+                        added++;
+                    }
                 }
+                if (added == 0) {
+                    lpProven = priced.complete();
+                    break;
+                }
+                lpValue = lp.solve();
+                duals = lp.duals();
             }
-            if (added == 0) {
-                lpProven = priced.complete();
-                break;
-            }
-            Lp lp = solveLp(List.copyOf(columns.values()));
-            lpValue = lp.value;
-            duals = lp.duals;
+        } finally {
+            lp.close();
         }
 
-        // 2. First integer solution.
-        List<Cycle> greedy = new GreedySolver().solve(List.copyOf(columns.values())).cycles();
-        long lowerBound = greedy.stream().mapToLong(Cycle::weight).sum();
-
-        // 3. Every cycle that can still improve on the greedy solution.
+        // 2. Every cycle that can still improve on the short-cycle solution (reduced-cost fixing).
+        long lowerBound = baseSolution.value();
         boolean enumerationComplete = false;
         if (lpProven) {
             double gap = lpValue - lowerBound;
@@ -106,9 +129,12 @@ public final class ColumnGenerationSolver {
             near.cycles().forEach(c -> columns.putIfAbsent(c.canonicalKey(), c));
         }
 
-        // 4. Integer solve.
+        // 3. Integer solve, started from the short-cycle solution, never returning anything worse.
         List<Cycle> candidates = List.copyOf(columns.values());
-        Solution integer = integerSolver.solve(candidates, Budget.of(until(deadline)), greedy);
+        Solution integer = integerSolver.solve(candidates, Budget.of(until(deadline)), baseSolution.cycles());
+        if (integer.value() < baseSolution.value()) {
+            integer = baseSolution;
+        }
         boolean proven = enumerationComplete && integer.optimalityProven();
         long upper = trivialBound(graph);
         if (lpProven) {
@@ -120,33 +146,51 @@ public final class ColumnGenerationSolver {
         return new Result(solution, lpValue, lpProven, iterations, candidates.size(), enumerationComplete);
     }
 
+    private Solution rename(Solution s, long start) {
+        return new Solution(name(), s.cycles(), s.value(), s.upperBound(), s.optimalityProven(),
+                Duration.ofNanos(System.nanoTime() - start), s.nodesExplored());
+    }
+
     private static Duration until(long deadline) {
         return Duration.ofNanos(Math.max(deadline - System.nanoTime(), 1_000_000L));
     }
 
-    private record Lp(double value, Map<Integer, Double> duals) {}
+    /** LP relaxation of the cycle formulation; columns are added in place and the LP is re-solved. */
+    private static final class LpMaster {
+        private final MPSolver lp = MPSolver.createSolver("GLOP");
+        private final MPObjective objective = lp.objective();
+        private final Map<Integer, MPConstraint> byOwner = new TreeMap<>();
 
-    private static Lp solveLp(List<Cycle> cycles) {
-        MPSolver lp = MPSolver.createSolver("GLOP");
-        MPObjective objective = lp.objective();
-        Map<Integer, MPConstraint> byOwner = new TreeMap<>();
-        for (Cycle c : cycles) {
+        LpMaster() {
+            objective.setMaximization();
+        }
+
+        void add(Cycle c) {
             MPVariable x = lp.makeNumVar(0, 1, "x_" + c.canonicalKey());
             objective.setCoefficient(x, c.weight());
             for (int owner : c.owners()) {
                 byOwner.computeIfAbsent(owner, o -> lp.makeConstraint(Double.NEGATIVE_INFINITY, 1, "u_" + o)).setCoefficient(x, 1);
             }
         }
-        objective.setMaximization();
-        MPSolver.ResultStatus status = lp.solve();
-        if (status != MPSolver.ResultStatus.OPTIMAL) {
-            throw new IllegalStateException("LP status " + status);
+
+        double solve() {
+            MPSolver.ResultStatus status = lp.solve();
+            if (status != MPSolver.ResultStatus.OPTIMAL) {
+                throw new IllegalStateException("LP status " + status);
+            }
+            return objective.value();
         }
-        Map<Integer, Double> duals = new HashMap<>();
-        byOwner.forEach((owner, constraint) -> duals.put(owner, Math.max(0, constraint.dualValue())));
-        double value = objective.value();
-        lp.delete();
-        return new Lp(value, duals);
+
+        /** Dual price of every owner constraint, π(u) >= 0. */
+        Map<Integer, Double> duals() {
+            Map<Integer, Double> duals = new HashMap<>();
+            byOwner.forEach((owner, constraint) -> duals.put(owner, Math.max(0, constraint.dualValue())));
+            return duals;
+        }
+
+        void close() {
+            lp.delete();
+        }
     }
 
     /**
