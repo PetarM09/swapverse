@@ -6,10 +6,15 @@ import com.google.ortools.linearsolver.MPObjective;
 import com.google.ortools.linearsolver.MPSolver;
 import com.google.ortools.linearsolver.MPVariable;
 import java.time.Duration;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import rs.swapverse.graph.BoundedCycleFinder;
 import rs.swapverse.graph.Cycle;
@@ -28,12 +33,13 @@ import rs.swapverse.graph.solver.Solution;
  *       cycles found so far, read the dual price π(u) of every owner and let {@link PricingSearch}
  *       add cycles with W(c) − Σ π(u) &gt; 0. When pricing finds none, the LP value is an upper bound
  *       on the optimum of the whole problem.
+ *   <li><b>LP diving.</b> Cycles the LP takes more than half of are fixed to 1 and the LP is re-solved until its
+ *       solution is integral. This incumbent LB is usually very close to the LP value.
  *   <li><b>Reduced-cost enumeration.</b> With LP optimal, every integer solution S satisfies
  *       value(S) ≤ LP + Σ_{c ∈ S} rc(c), and all reduced costs rc(c) are ≤ 0. A cycle with
- *       rc(c) &lt; −(LP − LB), where LB is the short-cycle solution, therefore cannot be part of a
- *       better solution. Pricing collects
+ *       rc(c) &lt; −(LP − LB) therefore cannot be part of a better solution. Pricing collects
  *       all remaining cycles (rc ≥ −(LP − LB)).
- *   <li><b>Integer solve.</b> CP-SAT over those cycles, started from the short-cycle solution. If the
+ *   <li><b>Integer solve.</b> CP-SAT over those cycles only, started from the incumbent. If the
  *       enumeration was complete and CP-SAT proves optimality on that set, the result is a proven
  *       global optimum; otherwise the LP value is reported as the upper bound.
  * </ol>
@@ -44,16 +50,18 @@ public final class ColumnGenerationSolver {
                          boolean enumerationComplete) {}
 
     private static final int BASE_K = 3;
-    private static final double BASE_SHARE = 0.3;
-    private static final double GENERATION_SHARE = 0.4;
-    private static final double ENUMERATION_SHARE = 0.1;
+    private static final double BASE_SHARE = 0.25;
+    private static final double GENERATION_SHARE = 0.35;
+    private static final double SUPPORT_SHARE = 0.2;
+    private static final double ENUMERATION_SHARE = 0.05;
     private static final int ENUMERATION_CAP = 30_000;
 
     private final int columnsPerIteration;
     private final CpSatSolver integerSolver;
 
+    /** 200 cycles per pricing round; CP-SAT uses every available core. */
     public ColumnGenerationSolver() {
-        this(200, 1);
+        this(200, Runtime.getRuntime().availableProcessors());
     }
 
     public ColumnGenerationSolver(int columnsPerIteration, int workers) {
@@ -71,7 +79,8 @@ public final class ColumnGenerationSolver {
         long total = budget.timeLimit().toNanos();
         long baseEnd = start + (long) (total * BASE_SHARE);
         long generationEnd = start + (long) (total * (BASE_SHARE + GENERATION_SHARE));
-        long enumerationEnd = start + (long) (total * (BASE_SHARE + GENERATION_SHARE + ENUMERATION_SHARE));
+        long supportEnd = start + (long) (total * (BASE_SHARE + GENERATION_SHARE + SUPPORT_SHARE));
+        long enumerationEnd = start + (long) (total * (BASE_SHARE + GENERATION_SHARE + SUPPORT_SHARE + ENUMERATION_SHARE));
         long deadline = start + total;
 
         // 0. Short cycles exactly: every cycle of length <= BASE_K and the best packing of them.
@@ -89,6 +98,7 @@ public final class ColumnGenerationSolver {
         boolean lpProven = false;
         int iterations = 0;
         LpMaster lp = new LpMaster();
+        Solution incumbent = baseSolution;
         try {
             base.forEach(c -> {
                 columns.put(c.canonicalKey(), c);
@@ -115,12 +125,21 @@ public final class ColumnGenerationSolver {
                 lpValue = lp.solve();
                 duals = lp.duals();
             }
+            // 2. A better lower bound by LP diving: repeatedly fix the cycles the LP takes (almost)
+            //    fully and re-solve, until the LP solution is integral.
+            if (!columns.isEmpty()) {
+                List<Cycle> dived = lp.dive(supportEnd);
+                long value = dived.stream().mapToLong(Cycle::weight).sum();
+                if (value > incumbent.value()) {
+                    incumbent = new Solution("dive", dived, value, Math.max(value, incumbent.upperBound()), false, Duration.ZERO, 0);
+                }
+            }
         } finally {
             lp.close();
         }
 
-        // 2. Every cycle that can still improve on the short-cycle solution (reduced-cost fixing).
-        long lowerBound = baseSolution.value();
+        // 3. Every cycle that can still improve on the incumbent (reduced-cost fixing).
+        long lowerBound = incumbent.value();
         boolean enumerationComplete = false;
         if (lpProven) {
             double gap = lpValue - lowerBound;
@@ -129,11 +148,14 @@ public final class ColumnGenerationSolver {
             near.cycles().forEach(c -> columns.putIfAbsent(c.canonicalKey(), c));
         }
 
-        // 3. Integer solve, started from the short-cycle solution, never returning anything worse.
-        List<Cycle> candidates = List.copyOf(columns.values());
-        Solution integer = integerSolver.solve(candidates, Budget.of(until(deadline)), baseSolution.cycles());
-        if (integer.value() < baseSolution.value()) {
-            integer = baseSolution;
+        // 4. Integer solve over the cycles that can still improve on the incumbent, started from it,
+        //    never returning anything worse.
+        List<Cycle> candidates = lpProven
+                ? improving(columns.values(), duals, lpValue - lowerBound, incumbent.cycles())
+                : List.copyOf(columns.values());
+        Solution integer = integerSolver.solve(candidates, Budget.of(until(deadline)), incumbent.cycles());
+        if (integer.value() < incumbent.value()) {
+            integer = incumbent;
         }
         boolean proven = enumerationComplete && integer.optimalityProven();
         long upper = trivialBound(graph);
@@ -142,8 +164,22 @@ public final class ColumnGenerationSolver {
         }
         upper = proven ? integer.value() : Math.max(upper, integer.value());
         Solution solution = new Solution(name(), integer.cycles(), integer.value(), upper, integer.value() == upper,
-                Duration.ofNanos(System.nanoTime() - start), integer.nodesExplored());
+                Duration.ofNanos(System.nanoTime() - start), integer.nodesExplored())
+                .requireValid(List.copyOf(columns.values()));
         return new Result(solution, lpValue, lpProven, iterations, candidates.size(), enumerationComplete);
+    }
+
+    /** Cycles with reduced cost at least −gap, plus the hint; the rest cannot beat the lower bound. */
+    private static List<Cycle> improving(Collection<Cycle> columns, Map<Integer, Double> duals, double gap, List<Cycle> hint) {
+        Map<String, Cycle> kept = new LinkedHashMap<>();
+        hint.forEach(c -> kept.put(c.canonicalKey(), c));
+        for (Cycle c : columns) {
+            double rc = c.weight() - c.owners().stream().mapToDouble(o -> duals.getOrDefault(o, 0.0)).sum();
+            if (rc >= -gap - 1e-6) {
+                kept.putIfAbsent(c.canonicalKey(), c);
+            }
+        }
+        return List.copyOf(kept.values());
     }
 
     private Solution rename(Solution s, long start) {
@@ -160,6 +196,8 @@ public final class ColumnGenerationSolver {
         private final MPSolver lp = MPSolver.createSolver("GLOP");
         private final MPObjective objective = lp.objective();
         private final Map<Integer, MPConstraint> byOwner = new TreeMap<>();
+        private final List<MPVariable> vars = new ArrayList<>();
+        private final List<Cycle> cycles = new ArrayList<>();
 
         LpMaster() {
             objective.setMaximization();
@@ -170,6 +208,60 @@ public final class ColumnGenerationSolver {
             objective.setCoefficient(x, c.weight());
             for (int owner : c.owners()) {
                 byOwner.computeIfAbsent(owner, o -> lp.makeConstraint(Double.NEGATIVE_INFINITY, 1, "u_" + o)).setCoefficient(x, 1);
+            }
+            vars.add(x);
+            cycles.add(c);
+        }
+
+        /**
+         * LP diving: fix every cycle with x &gt; 0.5 to 1, or else the one with the largest fractional
+         * x, re-solve, and repeat until the LP solution is integral or time runs out. Cycles above 0.5
+         * are pairwise owner-disjoint (two of them would exceed 1 on a shared owner), so fixing them
+         * together keeps the LP feasible. Bounds are restored afterwards.
+         */
+        List<Cycle> dive(long deadline) {
+            List<Integer> fixed = new ArrayList<>();
+            try {
+                while (System.nanoTime() < deadline) {
+                    solve();
+                    double[] x = new double[vars.size()];
+                    for (int i = 0; i < x.length; i++) {
+                        x[i] = vars.get(i).solutionValue(); // read all values before changing the model
+                    }
+                    List<Integer> toFix = new ArrayList<>();
+                    int fractional = -1;
+                    for (int i = 0; i < x.length; i++) {
+                        if (vars.get(i).lb() >= 1) {
+                            continue;
+                        }
+                        if (x[i] > 0.5) {
+                            toFix.add(i); // two cycles above 0.5 cannot share an owner, so all can be fixed together
+                        } else if (x[i] > 1e-6 && (fractional < 0 || x[i] > x[fractional])) {
+                            fractional = i;
+                        }
+                    }
+                    if (toFix.isEmpty()) {
+                        if (fractional < 0) {
+                            break; // integral
+                        }
+                        toFix.add(fractional);
+                    }
+                    for (int i : toFix) {
+                        vars.get(i).setLb(1);
+                        fixed.add(i);
+                    }
+                }
+                List<Cycle> chosen = new ArrayList<>();
+                Set<Integer> owners = new HashSet<>();
+                for (int i : fixed) {
+                    if (Collections.disjoint(owners, cycles.get(i).owners())) {
+                        owners.addAll(cycles.get(i).owners());
+                        chosen.add(cycles.get(i));
+                    }
+                }
+                return chosen;
+            } finally {
+                fixed.forEach(i -> vars.get(i).setLb(0));
             }
         }
 
