@@ -3,6 +3,7 @@ package rs.swapverse.graph.pricing;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
@@ -24,7 +25,7 @@ class PricingSearchTest {
     @Test
     @DisplayName("Only cycles worth more than the prices of their owners are returned")
     void returnsOnlyImprovingCycles() {
-        var result = PricingSearch.find(market(), 3, Map.of(3, 5.0, 4, 5.0), 10, 1_000);
+        var result = PricingSearch.find(market(), 3, Map.of(3, 5.0, 4, 5.0), 10, Duration.ofSeconds(5));
 
         assertTrue(result.complete());
         assertEquals(List.of("1>2"), result.cycles().stream().map(Cycle::canonicalKey).toList());
@@ -33,7 +34,7 @@ class PricingSearchTest {
     @Test
     @DisplayName("With fully priced owners no cycle improves the LP")
     void noImprovingCycle() {
-        var result = PricingSearch.find(market(), 3, Map.of(1, 2.0, 2, 2.0, 3, 3.0, 4, 4.0), 10, 1_000);
+        var result = PricingSearch.find(market(), 3, Map.of(1, 2.0, 2, 2.0, 3, 3.0, 4, 4.0), 10, Duration.ofSeconds(5));
 
         assertTrue(result.complete());
         assertEquals(List.of(), result.cycles());

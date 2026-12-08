@@ -1,5 +1,6 @@
 package rs.swapverse.graph.pricing;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -33,16 +34,18 @@ import rs.swapverse.graph.Tarjan;
  * K up to 10.
  */
 public final class PricingSearch {
-    /** Improving cycles found, best first, and whether the search finished within its node limit. */
+    /** Cycles found, best first, and whether the search finished within its time limit. */
     public record Result(List<Cycle> cycles, boolean complete, long nodes) {}
 
     private static final double EPS = 1e-6;
+    private static final int CLOCK_CHECK_INTERVAL = 4096;
 
     private final Graph g;
     private final int k;
     private final Map<Integer, Double> duals;
     private final int limit;
-    private final long maxNodes;
+    private final double minReduced;
+    private final long deadline;
     private final PriorityQueue<Scored> best = new PriorityQueue<>(Comparator.comparingDouble(Scored::reduced));
     private final List<Integer> path = new ArrayList<>();
     private final Set<Integer> usedOwners = new HashSet<>();
@@ -52,24 +55,34 @@ public final class PricingSearch {
 
     private record Scored(Cycle cycle, double reduced) {}
 
-    private PricingSearch(Graph g, int k, Map<Integer, Double> duals, int limit, long maxNodes) {
+    private PricingSearch(Graph g, int k, Map<Integer, Double> duals, int limit, double minReduced, Duration timeLimit) {
         this.g = g;
         this.k = k;
         this.duals = duals;
         this.limit = limit;
-        this.maxNodes = maxNodes;
+        this.minReduced = minReduced;
+        this.deadline = System.nanoTime() + timeLimit.toNanos();
     }
 
     /**
      * Returns up to {@code limit} cycles with the largest positive reduced cost under {@code duals}
-     * (owner → π; missing owners have π = 0). Stops after {@code maxNodes} search nodes; then
-     * {@code complete} is false and a missing cycle does not prove that none exists.
+     * (owner → π; missing owners have π = 0). If {@code timeLimit} runs out, {@code complete} is
+     * false and a missing cycle does not prove that none exists.
      */
-    public static Result find(Graph g, int k, Map<Integer, Double> duals, int limit, long maxNodes) {
+    public static Result find(Graph g, int k, Map<Integer, Double> duals, int limit, Duration timeLimit) {
+        return find(g, k, duals, limit, EPS, timeLimit);
+    }
+
+    /**
+     * Like {@link #find(Graph, int, Map, int, Duration)}, but returns cycles whose reduced cost is
+     * greater than {@code minReduced}, which may be negative. Used to collect every cycle that can
+     * still appear in a solution better than a known one.
+     */
+    public static Result find(Graph g, int k, Map<Integer, Double> duals, int limit, double minReduced, Duration timeLimit) {
         if (k < 2 || limit < 1) {
             throw new IllegalArgumentException("k >= 2 and limit >= 1");
         }
-        PricingSearch search = new PricingSearch(g, k, duals, limit, maxNodes);
+        PricingSearch search = new PricingSearch(g, k, duals, limit, minReduced, timeLimit);
         boolean complete = search.run();
         List<Cycle> cycles = search.best.stream()
                 .sorted(Comparator.comparingDouble(Scored::reduced).reversed())
@@ -84,12 +97,12 @@ public final class PricingSearch {
 
     private boolean run() {
         computeReach();
-        boolean anyPositive = false;
+        boolean anyCandidate = false;
         for (double r : reach[k]) {
-            anyPositive |= r > EPS;
+            anyCandidate |= r > minReduced;
         }
-        if (!anyPositive) {
-            return true; // no walk of at most K edges has positive reduced weight, so no cycle can
+        if (!anyCandidate) {
+            return true; // no walk of at most K edges is above the threshold, so no cycle can be
         }
         for (Set<Integer> component : Tarjan.components(g)) {
             if (component.size() < 2) {
@@ -111,7 +124,7 @@ public final class PricingSearch {
 
     /** Returns false if the node limit was reached. */
     private boolean extend(Set<Integer> component, int start, int v, double reducedSoFar, long weightSoFar) {
-        if (++nodes > maxNodes) {
+        if (++nodes % CLOCK_CHECK_INTERVAL == 0 && System.nanoTime() - deadline > 0) {
             return false;
         }
         for (Graph.Edge e : g.outgoing(v)) {
@@ -165,7 +178,7 @@ public final class PricingSearch {
     }
 
     private double threshold() {
-        return best.size() < limit ? EPS : best.peek().reduced();
+        return best.size() < limit ? minReduced : Math.max(minReduced, best.peek().reduced());
     }
 
     private void keep(Cycle c, double reduced) {
