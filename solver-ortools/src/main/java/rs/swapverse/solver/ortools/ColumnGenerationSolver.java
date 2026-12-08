@@ -15,40 +15,45 @@ import rs.swapverse.graph.Cycle;
 import rs.swapverse.graph.Graph;
 import rs.swapverse.graph.pricing.PricingSearch;
 import rs.swapverse.graph.solver.Budget;
+import rs.swapverse.graph.solver.GreedySolver;
 import rs.swapverse.graph.solver.Solution;
 
 /**
- * Cycle packing for long cycles (K up to 10) without enumerating all cycles: column generation on
- * the cycle formulation, followed by an integer solve over the generated cycles (price-and-branch).
+ * Cycle packing for long cycles (K up to 10) without enumerating all cycles.
  *
  * <ol>
- *   <li>Solve the LP relaxation (0 ≤ x_c ≤ 1, Σ_{c ∋ u} x_c ≤ 1) over the cycles found so far (GLOP)
- *       and read the dual price π(u) of every owner constraint.
- *   <li>{@link PricingSearch} looks for cycles with W(c) − Σ π(u) &gt; 0 and adds them.
- *   <li>Repeat until pricing finds none. The LP value is then an upper bound on the optimum of the
- *       whole problem, not only of the generated cycles.
- *   <li>CP-SAT chooses the best integer packing among the generated cycles. Its value is a lower
- *       bound; the gap to the LP bound is reported, so the result is never called optimal without
- *       proof.
+ *   <li><b>Column generation.</b> Solve the LP relaxation of the cycle formulation (GLOP) over the
+ *       cycles found so far, read the dual price π(u) of every owner and let {@link PricingSearch}
+ *       add cycles with W(c) − Σ π(u) &gt; 0. When pricing finds none, the LP value is an upper bound
+ *       on the optimum of the whole problem.
+ *   <li><b>First integer solution.</b> Greedy over the generated cycles gives a lower bound LB.
+ *   <li><b>Reduced-cost enumeration.</b> With LP optimal, every integer solution S satisfies
+ *       value(S) ≤ LP + Σ_{c ∈ S} rc(c), and all reduced costs rc(c) are ≤ 0. A cycle with
+ *       rc(c) &lt; −(LP − LB) therefore cannot be part of a solution better than LB. Pricing collects
+ *       all remaining cycles (rc ≥ −(LP − LB)).
+ *   <li><b>Integer solve.</b> CP-SAT over those cycles, started from the greedy solution. If the
+ *       enumeration was complete and CP-SAT proves optimality on that set, the result is a proven
+ *       global optimum; otherwise the LP value is reported as the upper bound.
  * </ol>
  */
 public final class ColumnGenerationSolver {
     /** Outcome of one run. */
-    public record Result(Solution solution, double lpValue, boolean lpProven, int iterations, int columns) {}
+    public record Result(Solution solution, double lpValue, boolean lpProven, int iterations, int columns,
+                         boolean enumerationComplete) {}
 
-    private static final double PRICING_SHARE = 0.6;
+    private static final double GENERATION_SHARE = 0.5;
+    private static final double ENUMERATION_SHARE = 0.2;
+    private static final int ENUMERATION_CAP = 30_000;
 
     private final int columnsPerIteration;
-    private final long pricingNodeLimit;
     private final CpSatSolver integerSolver;
 
     public ColumnGenerationSolver() {
-        this(50, 50_000_000L, 1);
+        this(50, 1);
     }
 
-    public ColumnGenerationSolver(int columnsPerIteration, long pricingNodeLimit, int workers) {
+    public ColumnGenerationSolver(int columnsPerIteration, int workers) {
         this.columnsPerIteration = columnsPerIteration;
-        this.pricingNodeLimit = pricingNodeLimit;
         this.integerSolver = new CpSatSolver(workers);
         Loader.loadNativeLibraries();
     }
@@ -59,17 +64,20 @@ public final class ColumnGenerationSolver {
 
     public Result solve(Graph graph, int k, Budget budget) {
         long start = System.nanoTime();
-        long deadline = start + budget.timeLimit().toNanos();
-        // Column generation may use at most this share of the budget; the rest is kept for the integer solve.
-        long pricingDeadline = start + (long) (budget.timeLimit().toNanos() * PRICING_SHARE);
+        long total = budget.timeLimit().toNanos();
+        long generationEnd = start + (long) (total * GENERATION_SHARE);
+        long enumerationEnd = start + (long) (total * (GENERATION_SHARE + ENUMERATION_SHARE));
+        long deadline = start + total;
+
+        // 1. Column generation.
         Map<String, Cycle> columns = new LinkedHashMap<>();
         Map<Integer, Double> duals = Map.of();
-        double lpValue = Double.POSITIVE_INFINITY;
+        double lpValue = 0;
         boolean lpProven = false;
         int iterations = 0;
-        while (System.nanoTime() < pricingDeadline) {
+        while (System.nanoTime() < generationEnd) {
             iterations++;
-            PricingSearch.Result priced = PricingSearch.find(graph, k, duals, columnsPerIteration, pricingNodeLimit);
+            PricingSearch.Result priced = PricingSearch.find(graph, k, duals, columnsPerIteration, until(generationEnd));
             int added = 0;
             for (Cycle c : priced.cycles()) {
                 if (columns.putIfAbsent(c.canonicalKey(), c) == null) {
@@ -84,20 +92,36 @@ public final class ColumnGenerationSolver {
             lpValue = lp.value;
             duals = lp.duals;
         }
-        if (columns.isEmpty()) {
-            lpValue = 0;
+
+        // 2. First integer solution.
+        List<Cycle> greedy = new GreedySolver().solve(List.copyOf(columns.values())).cycles();
+        long lowerBound = greedy.stream().mapToLong(Cycle::weight).sum();
+
+        // 3. Every cycle that can still improve on the greedy solution.
+        boolean enumerationComplete = false;
+        if (lpProven) {
+            double gap = lpValue - lowerBound;
+            PricingSearch.Result near = PricingSearch.find(graph, k, duals, ENUMERATION_CAP, -gap - 1e-6, until(enumerationEnd));
+            enumerationComplete = near.complete() && near.cycles().size() < ENUMERATION_CAP;
+            near.cycles().forEach(c -> columns.putIfAbsent(c.canonicalKey(), c));
         }
+
+        // 4. Integer solve.
         List<Cycle> candidates = List.copyOf(columns.values());
-        Duration left = Duration.ofNanos(Math.max(deadline - System.nanoTime(), 1_000_000L));
-        Solution integer = integerSolver.solve(candidates, Budget.of(left));
+        Solution integer = integerSolver.solve(candidates, Budget.of(until(deadline)), greedy);
+        boolean proven = enumerationComplete && integer.optimalityProven();
         long upper = trivialBound(graph);
         if (lpProven) {
             upper = Math.min(upper, (long) Math.floor(lpValue + 1e-6));
         }
-        upper = Math.max(upper, integer.value());
+        upper = proven ? integer.value() : Math.max(upper, integer.value());
         Solution solution = new Solution(name(), integer.cycles(), integer.value(), upper, integer.value() == upper,
                 Duration.ofNanos(System.nanoTime() - start), integer.nodesExplored());
-        return new Result(solution, lpValue, lpProven, iterations, candidates.size());
+        return new Result(solution, lpValue, lpProven, iterations, candidates.size(), enumerationComplete);
+    }
+
+    private static Duration until(long deadline) {
+        return Duration.ofNanos(Math.max(deadline - System.nanoTime(), 1_000_000L));
     }
 
     private record Lp(double value, Map<Integer, Double> duals) {}

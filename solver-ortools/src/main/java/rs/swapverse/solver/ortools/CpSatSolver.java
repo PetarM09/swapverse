@@ -9,8 +9,10 @@ import com.google.ortools.sat.LinearExpr;
 import com.google.ortools.sat.Literal;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import rs.swapverse.graph.Cycle;
 import rs.swapverse.graph.solver.Budget;
@@ -56,7 +58,13 @@ public final class CpSatSolver implements PackingSolver {
 
     @Override
     public Solution solve(List<Cycle> candidates, Budget budget) {
+        return solve(candidates, budget, List.of());
+    }
+
+    /** Like {@link #solve(List, Budget)}, starting the search from {@code hint}, a known valid packing. */
+    public Solution solve(List<Cycle> candidates, Budget budget, List<Cycle> hint) {
         long start = System.nanoTime();
+        Set<Cycle> hinted = new HashSet<>(hint);
         CpModel model = new CpModel();
         BoolVar[] x = new BoolVar[candidates.size()];
         long[] weights = new long[candidates.size()];
@@ -75,6 +83,11 @@ public final class CpSatSolver implements PackingSolver {
             }
         }
         model.maximize(LinearExpr.weightedSum(x, weights));
+        if (!hinted.isEmpty()) {
+            for (int i = 0; i < x.length; i++) {
+                model.addHint(x[i], hinted.contains(candidates.get(i)));
+            }
+        }
 
         CpSolver solver = new CpSolver();
         solver.getParameters()
