@@ -41,7 +41,6 @@ import rs.swapverse.graph.pricing.PricingWorker.Scored;
  * cycles, which are merged at the end.
  */
 public final class PricingSearch {
-
     private static final double EPS = 1e-6;
     private static final int THREADS = Math.max(1, Runtime.getRuntime().availableProcessors());
 

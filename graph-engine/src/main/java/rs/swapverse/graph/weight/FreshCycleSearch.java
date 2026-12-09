@@ -32,7 +32,6 @@ import rs.swapverse.graph.weight.FreshCycleStart.Found;
  * Weights use M = 2n + 1 for the n listings that appear in the returned cycles.
  */
 public final class FreshCycleSearch {
-
     private final MarketState market;
     private final int k;
     private final int perListing;

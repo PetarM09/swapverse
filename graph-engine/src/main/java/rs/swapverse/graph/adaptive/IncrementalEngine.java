@@ -26,7 +26,6 @@ import rs.swapverse.graph.solver.Solution;
  * optimum, the same value as solving everything from scratch.
  */
 public final class IncrementalEngine {
-
     private final CandidatePool pool;
     private final PackingSolver solver;
     private final Budget budget;

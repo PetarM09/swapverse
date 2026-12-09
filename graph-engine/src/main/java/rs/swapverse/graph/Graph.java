@@ -27,7 +27,6 @@ import java.util.TreeMap;
  * deterministic (ascending listing id), so every algorithm is reproducible.
  */
 public final class Graph {
-
     private final NavigableMap<Integer, Integer> owners = new TreeMap<>();
     private final Map<Integer, NavigableMap<Integer, Long>> out = new HashMap<>();
     private final Map<Integer, NavigableMap<Integer, Long>> in = new HashMap<>();

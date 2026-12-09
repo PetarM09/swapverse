@@ -22,7 +22,6 @@ import rs.swapverse.graph.Graph;
  * {@link CandidateDelta}, which {@link IncrementalEngine} uses to decide what has to be solved again.
  */
 public final class CandidatePool {
-
     private final Graph graph;
     private final int k;
     private final Map<String, Cycle> cycles = new TreeMap<>();

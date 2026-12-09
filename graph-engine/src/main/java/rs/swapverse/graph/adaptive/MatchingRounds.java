@@ -38,7 +38,6 @@ import rs.swapverse.graph.weight.MarketState;
  * was released as fresh).
  */
 public final class MatchingRounds {
-
     private static final PackingSolver GREEDY = new GreedySolver();
 
     private final MarketState market;

@@ -4,7 +4,6 @@ import com.google.ortools.Loader;
 import com.google.ortools.sat.BoolVar;
 import com.google.ortools.sat.CpModel;
 import com.google.ortools.sat.CpSolver;
-import com.google.ortools.sat.CpSolverSolutionCallback;
 import com.google.ortools.sat.CpSolverStatus;
 import com.google.ortools.sat.LinearExpr;
 import com.google.ortools.sat.Literal;
@@ -105,7 +104,7 @@ public final class CpSatSolver implements PackingSolver {
                 .setRandomSeed(42);
         CpSolverStatus status = target == Long.MAX_VALUE
                 ? solver.solve(model)
-                : solver.solve(model, new StopAt(target));
+                : solver.solve(model, new StopAtTarget(target));
 
         List<Cycle> chosen = new ArrayList<>();
         long value = 0;
@@ -123,21 +122,6 @@ public final class CpSatSolver implements PackingSolver {
         long bound = proven ? value : Math.max(value, upperBoundOf(solver, weights));
         return new Solution(name(), chosen, value, bound, proven,
                 Duration.ofNanos(System.nanoTime() - start), solver.numBranches());
-    }
-
-    private static final class StopAt extends CpSolverSolutionCallback {
-        private final long target;
-
-        StopAt(long target) {
-            this.target = target;
-        }
-
-        @Override
-        public void onSolutionCallback() {
-            if (objectiveValue() >= target - 1e-6) {
-                stopSearch();
-            }
-        }
     }
 
     private static long upperBoundOf(CpSolver solver, long[] weights) {
