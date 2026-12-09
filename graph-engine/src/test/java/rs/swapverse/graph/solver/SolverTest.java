@@ -11,7 +11,6 @@ import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import rs.swapverse.graph.Cycle;
-import rs.swapverse.graph.solver.BranchAndBoundSolver.Bound;
 
 class SolverTest {
 
