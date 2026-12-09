@@ -308,9 +308,8 @@ public final class ColumnGenerationSolver {
 
         /**
          * LP diving: fix every cycle with x &gt; 0.5 to 1, or else the one with the largest fractional
-         * x, re-solve, and repeat until the LP solution is integral or time runs out. Cycles above 0.5
-         * are pairwise owner-disjoint (two of them would exceed 1 on a shared owner), so fixing them
-         * together keeps the LP feasible. Before each step {@code repricer} may add cycles among the
+         * x, re-solve, and repeat until the LP solution is integral or time runs out. Fixed cycles are
+         * kept owner-disjoint, so the LP stays feasible. Before each step {@code repricer} may add cycles among the
          * owners not fixed yet, so the dive is not limited to the columns generated so far. Bounds
          * are restored afterwards.
          */
@@ -329,28 +328,33 @@ public final class ColumnGenerationSolver {
                     for (int i = 0; i < x.length; i++) {
                         x[i] = vars.get(i).solutionValue(); // read all values before changing the model
                     }
-                    List<Integer> toFix = new ArrayList<>();
+                    List<Integer> above = new ArrayList<>();
                     int fractional = -1;
                     for (int i = 0; i < x.length; i++) {
-                        if (vars.get(i).lb() >= 1) {
+                        if (vars.get(i).lb() >= 1 || !Collections.disjoint(usedOwners, cycles.get(i).owners())) {
                             continue;
                         }
                         if (x[i] > 0.5) {
-                            toFix.add(i); // two cycles above 0.5 cannot share an owner, so all can be fixed together
+                            above.add(i);
                         } else if (x[i] > 1e-6 && (fractional < 0 || x[i] > x[fractional])) {
                             fractional = i;
                         }
                     }
-                    if (toFix.isEmpty()) {
+                    // Within LP tolerances two cycles slightly above 0.5 may still share an owner, so the
+                    // largest ones are fixed first and any cycle that conflicts with them is skipped.
+                    above.sort((a, b) -> Double.compare(x[b], x[a]));
+                    if (above.isEmpty()) {
                         if (fractional < 0) {
                             break; // integral
                         }
-                        toFix.add(fractional);
+                        above.add(fractional);
                     }
-                    for (int i : toFix) {
-                        vars.get(i).setLb(1);
-                        fixed.add(i);
-                        usedOwners.addAll(cycles.get(i).owners());
+                    for (int i : above) {
+                        if (Collections.disjoint(usedOwners, cycles.get(i).owners())) {
+                            vars.get(i).setLb(1);
+                            fixed.add(i);
+                            usedOwners.addAll(cycles.get(i).owners());
+                        }
                     }
                 }
                 List<Cycle> chosen = new ArrayList<>();
