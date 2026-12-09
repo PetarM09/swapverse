@@ -8,14 +8,10 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
- * A candidate exchange: a simple directed cycle of listings whose owners are pairwise distinct.
- *
- * <p>{@code vertices} lists the listings in edge order: listing {@code vertices[i]} goes to the
- * owner of {@code vertices[i+1]}, and the last goes to the owner of the first. {@code weight} is the
- * sum of the cycle's edge weights (the objective chosen in SW-07.3).
+ * One exchange: listing {@code vertices[i]} goes to the owner of {@code vertices[i+1]}, and the last
+ * one to the owner of the first. Owners are all different.
  */
 public record Cycle(List<Integer> vertices, Set<Integer> owners, long weight) {
-    /** Separator used in {@link #canonicalKey()}. */
     public static final String KEY_SEPARATOR = ">";
 
     public Cycle {
@@ -29,12 +25,7 @@ public record Cycle(List<Integer> vertices, Set<Integer> owners, long weight) {
         }
     }
 
-    /**
-     * Builds the cycle that visits {@code vertices} in order in {@code graph}, rotated to canonical
-     * form; owners and weight are read from the graph.
-     *
-     * @throws IllegalArgumentException if an edge is missing or the cycle repeats an owner
-     */
+    /** Builds the cycle from listings in edge order; owners and weight are read from the graph. */
     public static Cycle of(Graph graph, List<Integer> vertices) {
         List<Integer> canonical = canonicalRotation(vertices);
         Set<Integer> owners = new HashSet<>();
@@ -48,32 +39,27 @@ public record Cycle(List<Integer> vertices, Set<Integer> owners, long weight) {
         return new Cycle(canonical, owners, weight);
     }
 
-    /** True iff the two cycles share an owner, i.e. cannot both be executed. */
+    /** True if the two cycles share an owner, so both cannot happen. */
     public boolean conflicts(Cycle other) {
         return !Collections.disjoint(owners, other.owners);
     }
 
-    /** Number of participants (= listings = owners). */
     public int length() {
         return vertices.size();
     }
 
     /**
-     * Stable identifier of the cycle, identical for every rotation of it: listing ids in edge order,
-     * starting at the smallest id, joined by {@code ">"}; for example {@code "3>17>9"}. Direction is
-     * significant: {@code "3>9>17"} is a different exchange. The same string is stored in
-     * {@code candidate_cycle.canonical_key}.
+     * Same key for every rotation of the cycle, e.g. {@code "3>17>9"}. Direction matters:
+     * {@code "3>9>17"} is a different exchange.
      */
     public String canonicalKey() {
         return canonicalKey(vertices);
     }
 
-    /** {@link #canonicalKey()} of the cycle visiting {@code vertices} in order, in any rotation. */
     public static String canonicalKey(List<Integer> vertices) {
         return canonicalRotation(vertices).stream().map(String::valueOf).collect(Collectors.joining(KEY_SEPARATOR));
     }
 
-    /** Rotates {@code vertices} so that the smallest listing id comes first. */
     public static List<Integer> canonicalRotation(List<Integer> vertices) {
         if (vertices.isEmpty()) {
             throw new IllegalArgumentException("Empty cycle");

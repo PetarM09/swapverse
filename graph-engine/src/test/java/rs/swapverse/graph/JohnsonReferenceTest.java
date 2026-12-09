@@ -14,10 +14,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
- * SW-13.1: Johnson's algorithm (JGraphT) as an independent reference enumeration. Johnson finds all
- * elementary cycles of any length; cycles longer than K or with a repeated owner are filtered out
- * afterwards. That filtering is exactly why Johnson is only a reference here: it enumerates many
- * cycles that are thrown away.
+ * Compares the bounded DFS with Johnson's algorithm (JGraphT), which finds cycles of any length;
+ * the ones longer than K or with a repeated owner are filtered out afterwards.
  */
 class JohnsonReferenceTest {
 

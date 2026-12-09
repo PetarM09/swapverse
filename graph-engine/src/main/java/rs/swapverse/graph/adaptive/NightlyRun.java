@@ -21,10 +21,7 @@ import rs.swapverse.graph.solver.Budget;
 import rs.swapverse.graph.weight.CompatibilityRules;
 import rs.swapverse.graph.weight.MarketState;
 
-/**
- * State of one run of the {@link NightlyOptimizer}: the free listings by owner, the graph of owners
- * linked by edges and the current cycles, which every improved window replaces in part.
- */
+/** State of one nightly run: free listings by owner, which owners are linked, and the current cycles. */
 final class NightlyRun {
     private static final long MIN_WINDOW_NANOS = 100_000_000L;
 
@@ -79,9 +76,8 @@ final class NightlyRun {
     }
 
     /**
-     * Windows over {@code owners}: all of them at once if they are few enough, otherwise groups
-     * grown along owner edges (staying among {@code owners}) from seeds in random order, so that
-     * every owner is covered {@code coverage} times.
+     * Windows over {@code owners}: one if they are few, otherwise groups grown from random owners so
+     * that everyone is covered {@code coverage} times.
      */
     List<Set<Integer>> windows(List<Integer> owners) {
         Set<Integer> scope = new HashSet<>(owners);
@@ -143,7 +139,7 @@ final class NightlyRun {
         return owners;
     }
 
-    /** Re-solves one window, keeping the cycles that leave it; takes the result only if better. */
+    /** Solves one window again and takes the result only if it is better. */
     void improve(Set<Integer> window, EdgeFilter allowed, long budgetNanos) {
         List<Cycle> inside = new ArrayList<>();
         Set<Integer> blocked = new HashSet<>();
@@ -189,7 +185,7 @@ final class NightlyRun {
         }
     }
 
-    /** More people trade, or as many with a higher sum of fit levels. */
+    /** More people trade, or as many with a better fit. */
     boolean better(Collection<Cycle> candidate, Collection<Cycle> current) {
         int people = Integer.compare(people(candidate), people(current));
         return people > 0 || (people == 0 && levels(candidate) > levels(current));

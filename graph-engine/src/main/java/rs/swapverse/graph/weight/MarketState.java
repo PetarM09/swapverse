@@ -11,36 +11,15 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * The live market: listings come and go one at a time, and the compatibility edges are updated
- * locally instead of being rebuilt.
+ * The live market. Listings come and go one at a time, and only the edges around them are updated
+ * instead of rebuilding the graph. Every listing keeps its best {@code limit} offers.
  *
- * <p>Every listing keeps the best {@code limit} offers its owner accepts (its incoming edges), exactly
- * as {@link MarketGraph#build} would choose them from the current listings:
- *
- * <ul>
- *   <li><b>New listing x.</b> Its own incoming edges come from the {@link CompatibilityIndex}. For its
- *       outgoing edges, the listings whose owners might accept x are found in a second index (by wanted
- *       category and map cell, or by courier); x enters a receiver's best offers if there is room or it
- *       ranks above the worst one, which then drops out. Nothing outside the old best offers can enter,
- *       so the result equals a rebuild.
- *   <li><b>Removed listing x.</b> Every receiver that kept x gets its best offers recomputed from the
- *       index, which may bring in an offer that was just outside them before.
- * </ul>
- *
- * <p>The state also tracks what is <b>fresh</b> since the last round: new listings (with all their
- * edges), listings marked fresh again (for example released from a proposal), and single new edges
- * that came in when a receiver was refilled. A cycle that was not possible before must use a new
- * edge, and every new edge either touches a fresh listing or is a fresh edge, so searching from them
- * only finds every new cycle. Refills are frequent (every removal refills up to {@code limit}
- * receivers), which is why they are tracked as edges: a search through one edge is far cheaper than
- * one through a whole listing.
+ * It also remembers what is fresh since the last round: new listings, listings released from a
+ * proposal, and single new edges that appear when a receiver gets a new offer after a removal. Every
+ * new cycle has to go through one of them, so a round searches only from there.
  */
 public final class MarketState {
-    /**
-     * In-person receivers are indexed in tiers by their radius: a new offer scans the cells within
-     * each tier's bound only for the receivers of that tier. Radii above the last bound are treated as
-     * reachable from anywhere.
-     */
+    /** Receivers are indexed by how far they are willing to go (in km). */
     static final double[] RADIUS_TIERS_KM = {50, 200};
 
     private final Map<Integer, Integer> parentOf;
@@ -48,23 +27,20 @@ public final class MarketState {
     private final CompatibilityIndex index;
     private final Map<Integer, Wish> wishes = new HashMap<>();
     private final Map<Integer, List<Integer>> listingsOfOwner = new HashMap<>();
-    /** Receiver → its kept offers, best first: listing ids and levels. */
+    // receiver -> its kept offers (best first) and their levels; offer -> receivers that keep it
     private final Map<Integer, int[]> inFrom = new HashMap<>();
     private final Map<Integer, byte[]> inLevel = new HashMap<>();
-    /** Offer → receivers that keep it. */
     private final Map<Integer, Set<Integer>> outTo = new HashMap<>();
-    /** Receivers by wanted category key and cell, and those reachable from anywhere. */
+    // receivers by wanted category and map cell, and those that accept an offer from anywhere
     private final Map<CellKey, Set<Integer>> receiversByCell = new HashMap<>();
     private final Map<AnywhereKey, Set<Integer>> receiversAnywhere = new HashMap<>();
+    private final Set<Integer> fresh = new LinkedHashSet<>();
+    // receiver -> offers that newly became one of its best
+    private final Map<Integer, Set<Integer>> freshEdges = new LinkedHashMap<>();
 
-    /** A wanted category (or, with {@code parent}, the parent of one) in one map cell. */
     private record CellKey(int category, boolean parent, int tier, long cell) {}
 
-    /** A wanted category reachable from anywhere: in person with a wide radius, or by courier only. */
     private record AnywhereKey(int category, boolean parent, boolean courierOnly) {}
-    private final Set<Integer> fresh = new LinkedHashSet<>();
-    /** Receiver → offers that newly entered its best offers by a refill. */
-    private final Map<Integer, Set<Integer>> freshEdges = new LinkedHashMap<>();
 
     public MarketState(Map<Integer, Integer> parentOf, int limit) {
         if (limit < 1) {
@@ -75,10 +51,7 @@ public final class MarketState {
         this.index = new CompatibilityIndex(List.of(), parentOf);
     }
 
-    /**
-     * The market of a snapshot, built in bulk (in parallel), as when the service starts. Equal to
-     * adding the listings one by one, but much faster. No listing is fresh afterwards.
-     */
+    /** Builds the market from a snapshot in parallel, as on startup. Nothing is fresh afterwards. */
     public static MarketState build(List<Offer> offers, Map<Integer, Wish> wishByListing, Map<Integer, Integer> parentOf,
                                     int limit) {
         MarketState state = new MarketState(parentOf, limit);
@@ -102,7 +75,6 @@ public final class MarketState {
         return state;
     }
 
-    /** Adds a listing with the wish of its owner and updates the edges around it. */
     public void add(Offer x, Wish wish) {
         index.add(x);
         wishes.put(x.listingId(), wish);
@@ -118,7 +90,7 @@ public final class MarketState {
         }
     }
 
-    /** Removes a listing (traded, withdrawn or expired); receivers that kept it are refilled. */
+    /** Removes a listing; receivers that had it as an offer get a replacement. */
     public void remove(int listingId) {
         Offer x = index.remove(listingId);
         if (x == null) {
@@ -151,14 +123,13 @@ public final class MarketState {
         }
     }
 
-    /** Marks a listing fresh, for example when a proposal it was in falls through. */
     public void markFresh(int listingId) {
         if (wishes.containsKey(listingId)) {
             fresh.add(listingId);
         }
     }
 
-    /** Returns what is fresh since the last call and forgets it. */
+    /** Returns what is fresh since the last call and clears it. */
     public FreshChanges drainFresh() {
         Set<Integer> listings = new LinkedHashSet<>(fresh);
         Map<Integer, Set<Integer>> edges = new LinkedHashMap<>();
@@ -189,7 +160,6 @@ public final class MarketState {
         return wishes.size();
     }
 
-    /** Ids of all listings on the market. */
     public Set<Integer> listings() {
         return Collections.unmodifiableSet(wishes.keySet());
     }
@@ -202,12 +172,12 @@ public final class MarketState {
         return Collections.unmodifiableList(listingsOfOwner.getOrDefault(ownerId, List.of()));
     }
 
-    /** Listings whose offers the owner of {@code receiver} accepts, best first. */
+    /** Offers the owner of {@code receiver} accepts, best first. */
     public int[] incoming(int receiver) {
         return inFrom.get(receiver).clone();
     }
 
-    /** Fit level of offer {@code from} for {@code receiver}, or 0 if there is no such edge. */
+    /** Fit level of {@code from} for {@code receiver}, or 0 if there is no edge. */
     public int level(int from, int receiver) {
         int[] f = inFrom.get(receiver);
         for (int i = 0; i < f.length; i++) {
@@ -218,7 +188,6 @@ public final class MarketState {
         return 0;
     }
 
-    /** Listings whose owners accept {@code offer}. */
     public Set<Integer> outgoing(int offer) {
         return Collections.unmodifiableSet(outTo.get(offer));
     }
@@ -231,7 +200,6 @@ public final class MarketState {
         return e;
     }
 
-    /** x enters the best offers of b if there is room or it ranks above the worst one. */
     private void offerTo(Offer x, int b) {
         Offer receiver = index.offer(b);
         Wish wish = wishes.get(b);
@@ -291,7 +259,6 @@ public final class MarketState {
         inLevel.put(b, levels);
     }
 
-    /** Receivers whose wish may accept x: wanted or related category, and reachable. */
     private Set<Integer> candidateReceivers(Offer x) {
         Set<Integer> out = new HashSet<>();
         Integer parent = parentOf.get(x.categoryId());

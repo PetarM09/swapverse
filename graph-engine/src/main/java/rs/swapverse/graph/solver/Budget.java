@@ -3,10 +3,7 @@ package rs.swapverse.graph.solver;
 import java.time.Duration;
 import java.util.Objects;
 
-/**
- * Computation budget given to a solver. When the time limit is reached, a solver returns the best
- * valid solution found so far with {@code optimalityProven = false}.
- */
+/** Time limit for a solver. When it runs out, the solver returns the best solution it has. */
 public record Budget(Duration timeLimit) {
     public Budget {
         Objects.requireNonNull(timeLimit);
@@ -15,7 +12,6 @@ public record Budget(Duration timeLimit) {
         }
     }
 
-    /** No practical limit (about 100 years). For tests and small instances only. */
     public static Budget unlimited() {
         return new Budget(Duration.ofDays(36_500));
     }
@@ -24,7 +20,7 @@ public record Budget(Duration timeLimit) {
         return new Budget(timeLimit);
     }
 
-    /** Absolute deadline in {@link System#nanoTime()} units, saturating instead of overflowing. */
+    /** Deadline in {@link System#nanoTime()} units, without overflow for long limits. */
     long deadlineFrom(long startNanos) {
         long limit = timeLimit.compareTo(Duration.ofDays(36_500)) >= 0 ? Long.MAX_VALUE / 2 : timeLimit.toNanos();
         return startNanos + limit;

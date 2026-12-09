@@ -14,16 +14,9 @@ import rs.swapverse.graph.solver.PackingSolver;
 import rs.swapverse.graph.solver.Solution;
 
 /**
- * Keeps an optimal packing of the {@link CandidatePool} while the market changes, solving again only
- * the parts of the problem that a change touched.
- *
- * <p>The candidates split into connected components of the conflict graph (cycles that share an
- * owner). The objective is a sum of cycle weights and constraints never cross components, so the
- * optimum of the whole problem is the sum of the components' optima. The engine remembers the
- * solution of every component by the set of its cycle keys. After a change, a component whose set
- * of cycles is unchanged and untouched keeps its stored solution; every other component is solved
- * again. If all components are solved to proven optimality, the merged result is a proven global
- * optimum, the same value as solving everything from scratch.
+ * Keeps the best packing of a {@link CandidatePool} while the market changes. Cycles that never share
+ * an owner with each other form separate parts, so after a change only the parts it touched are
+ * solved again; the others keep their stored solution.
  */
 public final class IncrementalEngine {
     private final CandidatePool pool;
@@ -33,7 +26,7 @@ public final class IncrementalEngine {
     private Solution solution;
     private EngineStats stats;
 
-    /** Solves the initial market. {@code budget} applies to each component separately. */
+    /** Solves the starting market. {@code budget} applies to each part separately. */
     public IncrementalEngine(CandidatePool pool, PackingSolver solver, Budget budget) {
         this.pool = pool;
         this.solver = solver;
@@ -53,7 +46,6 @@ public final class IncrementalEngine {
         return stats;
     }
 
-    /** Updates the solution after the pool changed by {@code delta}. */
     public Solution apply(CandidateDelta delta) {
         if (!delta.isEmpty()) {
             Set<String> touched = delta.touchedKeys();

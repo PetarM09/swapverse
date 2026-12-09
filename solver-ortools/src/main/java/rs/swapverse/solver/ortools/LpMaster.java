@@ -14,10 +14,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import rs.swapverse.graph.Cycle;
 
-/**
- * LP relaxation of the cycle formulation for {@link ColumnGenerationSolver}, solved with GLOP;
- * columns are added in place and the LP is re-solved.
- */
+/** The LP relaxation for {@link ColumnGenerationSolver} (GLOP); cycles are added as new columns. */
 final class LpMaster {
     private final MPSolver lp = MPSolver.createSolver("GLOP");
     private final MPObjective objective = lp.objective();
@@ -41,11 +38,9 @@ final class LpMaster {
     }
 
     /**
-     * LP diving: fix every cycle with x &gt; 0.5 to 1, or else the one with the largest fractional
-     * x, re-solve, and repeat until the LP solution is integral or time runs out. Fixed cycles are
-     * kept owner-disjoint, so the LP stays feasible. Before each step {@code repricer} may add cycles among the
-     * owners not fixed yet, so the dive is not limited to the columns generated so far. Bounds
-     * are restored afterwards.
+     * LP diving: fix the cycles with x above 0.5 (or the largest fractional one), solve again, and repeat
+     * until the solution is whole or time runs out. Fixed cycles never share an owner, otherwise the LP
+     * becomes infeasible. Before each step new cycles may be priced in. Bounds are reset at the end.
      */
     List<Cycle> dive(long deadline, Repricer repricer) {
         List<Integer> fixed = new ArrayList<>();
@@ -113,7 +108,7 @@ final class LpMaster {
         return objective.value();
     }
 
-    /** Dual price of every owner constraint, π(u) >= 0. */
+    /** Dual price of every owner. */
     Map<Integer, Double> duals() {
         Map<Integer, Double> duals = new HashMap<>();
         byOwner.forEach((owner, constraint) -> duals.put(owner, Math.max(0, constraint.dualValue())));

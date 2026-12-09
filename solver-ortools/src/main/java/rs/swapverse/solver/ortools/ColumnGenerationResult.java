@@ -2,6 +2,6 @@ package rs.swapverse.solver.ortools;
 
 import rs.swapverse.graph.solver.Solution;
 
-/** Outcome of one run of the {@link ColumnGenerationSolver}. */
+/** Result of the {@link ColumnGenerationSolver}, with the LP value and how many columns it used. */
 public record ColumnGenerationResult(Solution solution, double lpValue, boolean lpProven, int iterations, int columns,
         boolean enumerationComplete) {}

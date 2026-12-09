@@ -9,13 +9,12 @@ import java.util.PriorityQueue;
 import java.util.Set;
 
 /**
- * One query of {@link CompatibilityIndex#incoming}: a best-first merge of the value-sorted sources
- * around the receiver's value, keeping the best {@code limit} offers.
+ * One search of {@link CompatibilityIndex#incoming}: goes through the value-sorted lists outwards from
+ * the receiver's value and keeps the best {@code limit} offers.
  */
 final class OfferSearch {
     record Candidate(Offer offer, int level, long delta, double distance, boolean favourite) {}
 
-    /** Next offer of a source in one direction; {@code step} is +1 (more valuable) or −1. */
     private record Front(Offer[] list, int index, int step, boolean exact, long delta) {}
 
     static final Comparator<Candidate> BETTER_FIRST = Comparator
@@ -43,7 +42,6 @@ final class OfferSearch {
         this.value = receiver.valueMinor();
     }
 
-    /** Same order as {@link CompatibilityIndex#ranksAbove}. */
     static boolean ranksAbove(Offer a, int levelA, Offer b, int levelB, Offer receiver, Wish wish) {
         return BETTER_FIRST.compare(candidate(a, levelA, receiver, wish), candidate(b, levelB, receiver, wish)) < 0;
     }
@@ -106,7 +104,7 @@ final class OfferSearch {
         });
     }
 
-    /** True if no offer with a value difference of at least {@code delta} can beat the worst kept one. */
+    /** True if no offer that differs in value by {@code delta} or more can beat the worst one kept. */
     private boolean cannotEnter(long delta) {
         boolean inWindow = delta * (100 - CompatibilityRules.EQUAL_VALUE_PERCENT)
                 <= value * CompatibilityRules.EQUAL_VALUE_PERCENT;

@@ -12,18 +12,11 @@ import java.util.Set;
 import java.util.TreeSet;
 
 /**
- * Tarjan's strongly connected components algorithm (Tarjan 1972), written without recursion.
- *
- * <p>The recursive formulation uses one JVM stack frame per vertex on the current DFS path, so a
- * long chain of listings (tens of thousands) throws {@link StackOverflowError}. This version keeps
- * the DFS path in an explicit stack of frames; each frame remembers which outgoing edge to visit
- * next. Running time is O(|V| + |E|) map operations; memory is O(|V|).
- *
- * <p>Components are returned in reverse topological order of the condensation (the order Tarjan
- * naturally emits them), each as an immutable set of listing ids.
+ * Tarjan's algorithm for strongly connected components.
+ * It is written with an explicit stack instead of recursion: on a long chain of listings the
+ * recursive version ran out of stack (StackOverflowError).
  */
 public final class Tarjan {
-    /** One DFS stack frame: the vertex and an iterator over the edges not yet explored. */
     private record Frame(int vertex, Iterator<Edge> edges) {}
 
     private final Graph graph;
@@ -38,7 +31,7 @@ public final class Tarjan {
         this.graph = graph;
     }
 
-    /** Returns the strongly connected components of {@code graph}, singletons included. */
+    /** Strongly connected components of the graph, including single listings. */
     public static List<Set<Integer>> components(Graph graph) {
         Tarjan tarjan = new Tarjan(graph);
         for (int v : graph.vertices()) {

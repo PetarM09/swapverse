@@ -7,13 +7,9 @@ import java.util.function.IntPredicate;
 import rs.swapverse.graph.Graph;
 
 /**
- * Compatibility graph of a whole market in compact form: plain arrays instead of maps, so 500 000
- * listings with 50 offers each take about 125 MB.
- *
- * <p>Edges are stored per receiving listing (incoming, compressed sparse rows) with their fit level
- * 1..3 in one byte. Weights are not stored: they depend on the size of the problem being solved
- * (M = 2n + 1), so they are computed when a part of the market is handed to a solver with
- * {@link #subgraph}.
+ * Compatibility graph of a whole market in plain arrays, so 500 000 listings with 50 offers each
+ * take about 125 MB. Only fit levels are stored; weights depend on the size of the part that is
+ * solved, so they are added in {@link #subgraph}.
  */
 public final class MarketGraph {
     private final int[] ids;
@@ -30,7 +26,6 @@ public final class MarketGraph {
         this.inLevel = inLevel;
     }
 
-    /** Builds the graph of a snapshot, keeping the best {@code limit} offers of every listing. */
     public static MarketGraph build(List<Offer> offers, Map<Integer, Wish> wishByListing, Map<Integer, Integer> parentOf,
                                     int limit) {
         Offer[] sorted = offers.toArray(Offer[]::new);
@@ -73,10 +68,7 @@ public final class MarketGraph {
         return inFrom.length;
     }
 
-    /**
-     * The part of the market made of the listings accepted by {@code keep} and the edges between
-     * them, as a {@link Graph} for the solvers, with weights M + level for M = 2 · (its listings) + 1.
-     */
+    /** The listings accepted by {@code keep} and the edges between them, with weights M + level. */
     public Graph subgraph(IntPredicate keep) {
         boolean[] kept = new boolean[ids.length];
         int count = 0;

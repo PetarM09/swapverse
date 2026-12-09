@@ -8,15 +8,8 @@ import java.util.Set;
 import rs.swapverse.graph.Cycle;
 
 /**
- * Result of a packing solver, identical for every solver so comparisons are fair.
- *
- * @param solver name of the solver that produced it
- * @param cycles chosen cycles, pairwise owner-disjoint
- * @param value objective value: sum of the chosen cycles' weights
- * @param upperBound proven upper bound on the optimum ({@code value <= optimum <= upperBound})
- * @param optimalityProven true only if the solver proved {@code value} optimal
- * @param elapsed wall-clock time spent in the solver
- * @param nodesExplored search nodes visited (0 for solvers without a search tree)
+ * Result of a solver. {@code upperBound} is a proven bound on the optimum, so
+ * {@code value <= optimum <= upperBound}.
  */
 public record Solution(
         String solver,
@@ -37,22 +30,16 @@ public record Solution(
         }
     }
 
-    /** Relative gap (upperBound - value) / upperBound; 0 when proven optimal or both are 0. */
     public double gap() {
         return upperBound == 0 ? 0.0 : (double) (upperBound - value) / upperBound;
     }
 
-    /** Number of users that trade in this solution. */
+    /** Number of people who trade. */
     public int participants() {
         return cycles.stream().mapToInt(Cycle::length).sum();
     }
 
-    /**
-     * Checks that every chosen cycle is a candidate, no owner is used twice and {@code value} is the
-     * sum of weights.
-     *
-     * @throws IllegalStateException if the solution is invalid
-     */
+    /** Checks that the cycles are candidates, no owner is used twice and the value is right. */
     public Solution requireValid(List<Cycle> candidates) {
         Set<Cycle> allowed = new HashSet<>(candidates);
         Set<Integer> owners = new HashSet<>();

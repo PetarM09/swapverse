@@ -24,16 +24,9 @@ import rs.swapverse.graph.weight.MarketState;
 import rs.swapverse.solver.ortools.CpSatSolver;
 
 /**
- * Demo of the live market in one city: listings arrive, every ten minutes a round proposes the best
- * exchanges among what is fresh, people accept or decline, and the result of every round is written
- * to an HTML page with a map.
- *
- * <pre>
- *   ./mvnw -q install -DskipTests
- *   ./mvnw -q -pl demo exec:java [-Dexec.args="rounds seed output.html"]
- * </pre>
- *
- * The page is written to {@code target/swapverse-demo.html} unless another path is given.
+ * Demo of the live market in one city. People keep adding listings, every ten minutes a round makes
+ * proposals, people accept or decline, and every round is drawn on a map in an HTML page.
+ * Run with {@code scripts/demo.sh}; the page goes to {@code target/swapverse-demo.html}.
  */
 public final class MarketDemo {
     private static final int K = 5;

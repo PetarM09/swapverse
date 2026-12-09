@@ -12,19 +12,11 @@ import rs.swapverse.graph.Cycle;
 import rs.swapverse.graph.weight.MarketState;
 
 /**
- * Nightly optimization over the free listings that the rounds of the day left on the market.
- *
- * <p>A region (a district) small enough is solved whole. A larger one is never cut into fixed parts,
- * since a cycle across a fixed border would be lost for good. Instead it is improved window by window:
- * a window is a group of about {@code windowSize} listings whose owners are linked by edges, grown
- * from a seed owner. The cycles that leave the window are kept, the rest of the window is solved
- * again, and the new solution replaces the old one only if it trades more people, or as many with a
- * better fit. Windows are drawn so that every owner is covered {@code coverage} times, each time from
- * other seeds, so a cycle cut by one window lies inside another. The result is therefore never worse
- * than the start, and every window that is solved can only improve it.
- *
- * <p>A last, national step does the same over the listings left untraded that have an edge to
- * another region: exchanges by courier and those across a district border.
+ * Nightly optimization of the listings that stayed free during the day. A small region is solved
+ * whole. A larger one is not split by fixed borders, because a cycle across a border would be lost;
+ * instead it is improved window by window, where a window is a group of owners linked by edges. A
+ * window's new solution is taken only if more people trade, or as many with a better fit, so the
+ * result never gets worse. At the end the same is done for listings that connect two regions.
  */
 public final class NightlyOptimizer {
     private static final double NATIONAL_SHARE = 0.2;
@@ -44,10 +36,7 @@ public final class NightlyOptimizer {
         this.coverage = coverage;
     }
 
-    /**
-     * Improves {@code start} (owner-disjoint cycles of free listings, possibly none) over all free
-     * listings. {@code regionOf} maps a listing to its region.
-     */
+    /** Improves {@code start} over all free listings; {@code regionOf} gives the region of a listing. */
     public NightlyResult run(List<Cycle> start, IntPredicate free, IntUnaryOperator regionOf, Duration budget) {
         long begin = System.nanoTime();
         NightlyRun run = new NightlyRun(market, solver, windowSize, coverage, start, free);

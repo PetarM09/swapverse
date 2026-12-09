@@ -20,21 +20,9 @@ import rs.swapverse.graph.solver.PackingSolver;
 import rs.swapverse.graph.solver.Solution;
 
 /**
- * Reference exact solver: the cycle formulation (Abraham, Blum, Sandholm 2007) solved with Google
- * OR-Tools CP-SAT.
- *
- * <pre>
- *   max  Σ_c W(c) · x_c
- *   s.t. Σ_{c ∋ u} x_c ≤ 1   for every owner u   (AtMostOne)
- *        x_c ∈ {0, 1}
- * </pre>
- *
- * <p>CP-SAT combines SAT search with LP relaxations; for this formulation the LP bound is strong, so
- * instances far beyond the reach of plain Branch and Bound are solved to proven optimality. On
- * timeout it returns the best solution and CP-SAT's proven objective bound, so the gap is known.
- *
- * <p>With one worker and a fixed seed the search is deterministic (default, for reproducible
- * experiments); more workers are faster but may return a different optimal solution.
+ * Exact solver with OR-Tools CP-SAT: one yes/no variable per cycle, each owner in at most one chosen
+ * cycle, and the total weight is maximized. On timeout it returns the best solution with CP-SAT's
+ * bound, so the gap is known. With one worker the result is always the same.
  */
 public final class CpSatSolver implements PackingSolver {
     private final int workers;
@@ -61,15 +49,12 @@ public final class CpSatSolver implements PackingSolver {
         return solve(candidates, budget, List.of());
     }
 
-    /** Like {@link #solve(List, Budget)}, starting the search from {@code hint}, a known valid packing. */
+    /** Starts the search from {@code hint}, a known valid solution. */
     public Solution solve(List<Cycle> candidates, Budget budget, List<Cycle> hint) {
         return solve(candidates, budget, hint, Long.MAX_VALUE);
     }
 
-    /**
-     * Like {@link #solve(List, Budget, List)}, but stops as soon as a solution of value at least
-     * {@code target} is found (used when an external bound already shows it is good enough).
-     */
+    /** Stops as soon as a solution worth at least {@code target} is found. */
     public Solution solve(List<Cycle> candidates, Budget budget, List<Cycle> hint, long target) {
         long start = System.nanoTime();
         Set<Cycle> hinted = new HashSet<>(hint);

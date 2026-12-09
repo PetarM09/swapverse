@@ -20,31 +20,13 @@ import rs.swapverse.graph.solver.Budget;
 import rs.swapverse.graph.solver.Solution;
 
 /**
- * Cycle packing for long cycles (K up to 10) without enumerating all cycles.
+ * Solver for large markets that does not list all cycles in advance.
  *
- * <ol>
- *   <li><b>Short cycles.</b> For K &le; 3 all cycles are enumerated and packed with CP-SAT. For a
- *       larger K the heaviest cycles of length at most 3 (up to a cap, since their number grows
- *       quickly with market density) only seed the LP.
- *   <li><b>Column generation.</b> Solve the LP relaxation of the cycle formulation (GLOP) over the
- *       cycles found so far, read the dual price π(u) of every owner and let {@link PricingSearch}
- *       add cycles with W(c) − Σ π(u) &gt; 0. A fast heuristic search is tried first and the exact one
- *       only when it finds nothing. When the exact search finds none, the LP value is an upper bound
- *       on the optimum of the whole problem; before that, every complete exact round still gives the
- *       Lagrangian bound LP + (owners / 2) · max rc.
- *   <li><b>LP diving.</b> Cycles the LP takes more than half of are fixed to 1 and the LP is re-solved until its
- *       solution is integral, pricing new cycles among the owners not fixed yet before each step. This
- *       incumbent LB is usually very close to the LP value.
- *   <li><b>Early stop.</b> If the incumbent is within the acceptable gap of the LP bound, it is
- *       returned right away.
- *   <li><b>Reduced-cost enumeration.</b> With LP optimal, every integer solution S satisfies
- *       value(S) ≤ LP + Σ_{c ∈ S} rc(c), and all reduced costs rc(c) are ≤ 0. A cycle with
- *       rc(c) &lt; −(LP − LB) therefore cannot be part of a better solution. Pricing collects
- *       all remaining cycles (rc ≥ −(LP − LB)).
- *   <li><b>Integer solve.</b> CP-SAT over those cycles only, started from the incumbent. If the
- *       enumeration was complete and CP-SAT proves optimality on that set, the result is a proven
- *       global optimum; otherwise the LP value is reported as the upper bound.
- * </ol>
+ * It solves the LP relaxation (GLOP) over a small set of cycles and asks {@link PricingSearch} for
+ * new cycles that would improve it, the fast heuristic first and the exact search only when the fast
+ * one finds nothing. Then LP diving fixes the cycles the LP mostly takes and gives a good solution.
+ * If that is already close enough to the LP bound, it is returned. Otherwise CP-SAT finishes the job,
+ * only over the cycles that can still beat it. The steps are numbered in {@link #solve}.
  */
 public final class ColumnGenerationSolver {
     private static final int BASE_K = 3;
@@ -59,7 +41,6 @@ public final class ColumnGenerationSolver {
     private final int columnsPerIteration;
     private final CpSatSolver integerSolver;
 
-    /** 200 cycles per pricing round; CP-SAT uses every available core. */
     public ColumnGenerationSolver() {
         this(200, Runtime.getRuntime().availableProcessors());
     }
@@ -79,9 +60,8 @@ public final class ColumnGenerationSolver {
     }
 
     /**
-     * Like {@link #solve(Graph, int, Budget)}, but stops as soon as the incumbent is within
-     * {@code acceptableGap} of the proven LP bound. With weights M + level, a gap below M means
-     * that no solution can include more traders than the one returned.
+     * Like {@link #solve(Graph, int, Budget)}, but stops as soon as the solution is within
+     * {@code acceptableGap} of the LP bound. A gap below M means no solution can trade more people.
      */
     public ColumnGenerationResult solve(Graph graph, int k, Budget budget, long acceptableGap) {
         long start = System.nanoTime();
@@ -212,7 +192,7 @@ public final class ColumnGenerationSolver {
         return c.weight() - c.owners().stream().mapToDouble(o -> duals.getOrDefault(o, 0.0)).sum();
     }
 
-    /** Cycles with reduced cost at least −gap, plus the hint; the rest cannot beat the lower bound. */
+    /** Cycles that can still be in a better solution, plus the hint. */
     private static List<Cycle> improving(Collection<Cycle> columns, Map<Integer, Double> duals, double gap, List<Cycle> hint) {
         Map<String, Cycle> kept = new LinkedHashMap<>();
         hint.forEach(c -> kept.put(c.canonicalKey(), c));
@@ -234,10 +214,7 @@ public final class ColumnGenerationSolver {
         return Duration.ofNanos(Math.max(deadline - System.nanoTime(), 1_000_000L));
     }
 
-    /**
-     * Repricer for the dive: heuristic pricing on the graph without the listings of owners already
-     * fixed. Only cycles that are not columns yet are returned (and recorded in {@code columns}).
-     */
+    /** For the dive: fast pricing on the graph without the owners that are already fixed. */
     private Repricer diveRepricer(Graph graph, int k, Map<String, Cycle> columns, long deadline) {
         Graph residual = new Graph();
         Map<Integer, List<Integer>> listingsOf = new HashMap<>();
@@ -271,8 +248,8 @@ public final class ColumnGenerationSolver {
     }
 
     /**
-     * Each owner in a cycle receives exactly one listing, over one incoming edge, so the optimum is at
-     * most the sum over owners of their best incoming edge. Valid even when pricing did not finish.
+     * Every owner in a cycle gets one listing, so the optimum is at most the sum of each owner's best
+     * incoming edge. Valid even if pricing did not finish.
      */
     static long trivialBound(Graph graph) {
         Map<Integer, Long> bestIncoming = new HashMap<>();

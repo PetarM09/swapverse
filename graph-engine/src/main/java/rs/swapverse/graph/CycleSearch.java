@@ -6,9 +6,8 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * DFS state for paths that start at {@code start} and must close through {@code target -> start}.
- * In {@link BoundedCycleFinder#find} {@code target == start} and listings must exceed {@code start} (canonical
- * start); in {@link BoundedCycleFinder#findThroughEdge} the path must end at {@code target}.
+ * Depth-first search for {@link BoundedCycleFinder}: extends paths from {@code start} and closes them
+ * through {@code target -> start}.
  */
 final class CycleSearch {
     private final Graph g;
@@ -33,7 +32,6 @@ final class CycleSearch {
         usedOwners.add(g.owner(start));
     }
 
-    /** Extends the path that ends at {@code v} and whose edges weigh {@code weight}. */
     void extend(int v, long weight) {
         if (!canonicalStart && v == target) {
             long closing = Math.addExact(weight, g.weight(target, start));

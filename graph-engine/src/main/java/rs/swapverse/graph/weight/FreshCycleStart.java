@@ -12,15 +12,13 @@ import java.util.Set;
 import java.util.function.IntPredicate;
 
 /**
- * The search from one fresh listing s; with {@code closingFrom}, only cycles whose last edge comes
- * into s from one of those listings (the fresh edges into s). Used by {@link FreshCycleSearch}, one
- * object per start, so starts can run in parallel.
+ * Search from one fresh listing for {@link FreshCycleSearch}. With {@code closingFrom} it looks only
+ * for cycles whose last edge is one of the fresh edges into the listing.
  */
 final class FreshCycleStart {
-    /** A cycle found: its listings in edge order and the sum of its fit levels. */
     record Found(int[] vertices, int levels) {}
 
-    /** Shorter cycles first, then lower sum of levels: the order in which cycles are dropped. */
+    /** Shorter cycles and worse fit first: these are dropped first. */
     static final Comparator<Found> WORST_FIRST = Comparator
             .comparingInt((Found f) -> f.vertices().length)
             .thenComparingInt(Found::levels);
@@ -33,7 +31,6 @@ final class FreshCycleStart {
     private final Set<Integer> closingFrom;
     private final IntPredicate free;
     private final Map<Integer, Integer> distanceBack = new HashMap<>();
-    /** Free listings with an edge into s, and the level of that edge. */
     private final Map<Integer, Integer> intoStart = new HashMap<>();
     private final PriorityQueue<Found> best = new PriorityQueue<>(WORST_FIRST);
     private final int[] path;
@@ -79,7 +76,7 @@ final class FreshCycleStart {
         return complete;
     }
 
-    /** d(v): fewest edges from v back to s, the last one into s being an allowed closing edge. */
+    /** Fewest edges from each listing back to s. */
     private void distancesBack() {
         distanceBack.put(s, 0);
         List<Integer> layer = new ArrayList<>();
@@ -136,7 +133,6 @@ final class FreshCycleStart {
         return true;
     }
 
-    /** Extends the path from v to b if b is free and its owner is new. Returns false on budget. */
     private boolean step(int length, int levels, int v, int b) {
         if (!free.test(b)) {
             return true;

@@ -10,10 +10,7 @@ import rs.swapverse.graph.weight.Condition;
 import rs.swapverse.graph.weight.Offer;
 import rs.swapverse.graph.weight.Wish;
 
-/**
- * Generator of a small synthetic market in one city, for the demo: sixteen categories in four groups,
- * people with one or two listings, each listing with the wish of its owner.
- */
+/** Made-up market of one city for the demo: 16 categories in 4 groups, people with one or two listings. */
 final class DemoMarket {
     static final List<DemoCategory> CATEGORIES = List.of(
             new DemoCategory(10, "Mobilni telefon", 1, 15_000, 60_000),
@@ -59,7 +56,6 @@ final class DemoMarket {
         return CATEGORIES.stream().filter(c -> c.id() == id).findFirst().orElseThrow();
     }
 
-    /** The listings of one new person: one, or sometimes two. */
     List<DemoListing> nextPerson() {
         int owner = nextOwner++;
         String name = FIRST[random.nextInt(FIRST.length)] + " "

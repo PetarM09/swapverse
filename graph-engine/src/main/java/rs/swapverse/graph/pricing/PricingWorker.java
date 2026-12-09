@@ -12,16 +12,14 @@ import java.util.concurrent.atomic.AtomicInteger;
 import rs.swapverse.graph.Cycle;
 
 /**
- * One thread of {@link PricingSearch}: searches the starts handed out by a shared counter over the
- * compact graph of the search, and keeps its own best cycles, which the search merges at the end.
+ * One thread of {@link PricingSearch}. Takes start listings from a shared counter and keeps its own
+ * best cycles.
  */
 final class PricingWorker implements Callable<Boolean> {
     private static final int CLOCK_CHECK_INTERVAL = 4096;
 
-    /** A cycle found and its reduced cost. */
     record Scored(Cycle cycle, double reduced) {}
 
-    /** Lower reduced cost first: the order in which cycles are dropped. */
     static final Comparator<Scored> WORST_FIRST =
             Comparator.comparingDouble(Scored::reduced)
                     .thenComparing(s -> s.cycle().canonicalKey(), Comparator.reverseOrder());
@@ -124,9 +122,8 @@ final class PricingWorker implements Callable<Boolean> {
     }
 
     /**
-     * back[t][u] = largest reduced weight of a walk from u to start with 1..t edges whose inner
-     * listings are allowed. Returns false if even the best closed walk from start is not above the
-     * threshold.
+     * back[t][u]: best reduced weight of a way from u back to the start in at most t edges. Returns
+     * false if even the best one is not good enough.
      */
     private boolean computeBack() {
         Arrays.fill(back[0], Double.NEGATIVE_INFINITY);
@@ -190,7 +187,7 @@ final class PricingWorker implements Callable<Boolean> {
         return true;
     }
 
-    /** Heuristic mode: closes the path if possible, then follows the {@code beam} best edges. */
+    /** Fast mode: close the path if possible, then follow the {@code beam} best edges. */
     private boolean greedy(int v, double reducedSoFar, long weightSoFar) {
         if (++nodes % CLOCK_CHECK_INTERVAL == 0 && System.nanoTime() - deadline > 0) {
             return false;

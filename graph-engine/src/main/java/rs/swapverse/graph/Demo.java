@@ -5,7 +5,7 @@ import rs.swapverse.graph.solver.BranchAndBoundSolver;
 import rs.swapverse.graph.solver.GreedySolver;
 import rs.swapverse.graph.solver.PackingSolver;
 
-/** Small end-to-end run: graph → cycles (K = 4) → Greedy and Branch and Bound. */
+/** Small example: on 8 listings greedy trades 4 people and Branch and Bound 7. */
 public final class Demo {
     private Demo() {}
 

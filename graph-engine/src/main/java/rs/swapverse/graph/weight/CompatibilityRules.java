@@ -6,25 +6,15 @@ import java.util.Optional;
 import rs.swapverse.graph.Graph;
 
 /**
- * Edge weight function (SW-07.2): who accepts what, and how well it fits.
+ * Rules for edge {@code a -> b}: does the owner of {@code b} accept {@code a}, and how good is it.
  *
- * <p>For edge {@code a -> b} (listing a would go to the owner of listing b) the rules look at a from
- * the point of view of the receiver, the owner of b, and that owner's {@link Wish} for b.
+ * The edge exists if a's category was asked for (a related one only if the owner allows it), its
+ * condition is at most one step below the wanted one, the extra cash fits the limit and the owners
+ * are close enough, or both use a courier. Level 3 means the wanted condition and about the same
+ * value, 2 means one of the two is missing, 1 both. A related category is always level 1.
  *
- * <p><b>Filter</b> (the edge exists only if all hold): a's category is one the receiver asked for
- * (or, only if the receiver accepts related categories, has the same parent as one); a's condition is at most one step below the wanted one; the receiver would pay at most
- * {@code maxCashMinor} on top (value(a) − value(b)); the owners are at most {@code maxDistanceKm}
- * apart, unless both listings are exchanged by courier.
- *
- * <p><b>Level</b> of an offer in a wanted category: 3 if it has at least the wanted condition and the
- * values are within {@value #EQUAL_VALUE_PERCENT}% of each other (no cash needed), 2 if it misses one
- * of the two, 1 if it misses both. An offer of a related category is never better than 1, and a
- * favourite is always 3.
- *
- * <p><b>Weight</b> = M + level with M = 2n + 1 for n listings. A packing with P traders weighs
- * M·P + L with P ≤ L ≤ 3P, so any packing with one more trader outweighs every packing with fewer:
- * M(P + 1) + (P + 1) &gt; M·P + 3P ⇔ M &gt; 2P − 1, and P ≤ n. The plain sum therefore maximizes the
- * number of traders first and the fit second.
+ * The weight is M + level with M = 2n + 1, so one more person in an exchange is always worth more
+ * than any better fit.
  */
 public final class CompatibilityRules {
     public static final int EQUAL_VALUE_PERCENT = 15;
@@ -32,10 +22,7 @@ public final class CompatibilityRules {
 
     private CompatibilityRules() {}
 
-    /**
-     * Level 1..3 of edge {@code a -> b}, or empty if the edge does not pass the filter.
-     * {@code parentOf} maps a category to its parent category (roots map to nothing).
-     */
+    /** Level 1..3 of edge {@code a -> b}, or empty if the owner of {@code b} does not accept {@code a}. */
     public static Optional<Integer> level(Offer a, Offer b, Wish receiverWish, Map<Integer, Integer> parentOf) {
         if (a.ownerId() == b.ownerId()) {
             return Optional.empty();
@@ -62,22 +49,16 @@ public final class CompatibilityRules {
         return Optional.of(3 - missing);
     }
 
-    /** Weight of an edge with the given level in a snapshot of {@code listings} listings. */
     public static long weight(int level, int listings) {
         return 2L * listings + 1 + level;
     }
 
-    /**
-     * Builds the compatibility graph of a snapshot: for every listing with a wish, the best
-     * {@code limit} offers that pass the filter become its incoming edges, with weight M + level.
-     * For a whole market use {@link MarketGraph} and hand the solvers only the part they need.
-     */
+    /** Builds the graph of a small market, keeping the best {@code limit} offers of each listing. */
     public static Graph build(List<Offer> offers, Map<Integer, Wish> wishByListing, Map<Integer, Integer> parentOf,
                               int limit) {
         return MarketGraph.build(offers, wishByListing, parentOf, limit).subgraph(id -> true);
     }
 
-    /** Both by courier, or close enough to meet in person. */
     static boolean reachable(Offer a, Offer b, Wish receiverWish) {
         return (a.courier() && b.courier()) || distanceKm(a, b) <= receiverWish.maxDistanceKm();
     }

@@ -8,8 +8,8 @@ import java.util.Map;
 import rs.swapverse.graph.Cycle;
 
 /**
- * Branch and Bound search over one component of the conflict graph, for {@link BranchAndBoundSolver}.
- * Owners are renumbered 0..n-1 so the state is a BitSet.
+ * Branch and Bound over one component of the conflict graph. Owners are renumbered 0..n-1 so the
+ * used owners fit in a BitSet.
  */
 final class BranchAndBoundSearch {
     private static final int CLOCK_CHECK_INTERVAL = 1024;
@@ -100,7 +100,7 @@ final class BranchAndBoundSearch {
         visit(i + 1, value);
     }
 
-    /** Upper bound on the value obtainable from cycles i.. given the owners already used. */
+    /** Upper bound on what cycles i.. can still add with the owners already used. */
     private long bound(int i) {
         if (bound == Bound.REMAINING_WEIGHT) {
             return suffixWeight[i];

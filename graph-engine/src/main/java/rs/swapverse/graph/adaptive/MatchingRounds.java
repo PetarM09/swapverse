@@ -19,23 +19,11 @@ import rs.swapverse.graph.weight.FreshSearchResult;
 import rs.swapverse.graph.weight.MarketState;
 
 /**
- * Rounds of the live market: every few minutes, the exchanges made possible by fresh listings are
- * proposed, and the listings in a proposal are locked until everyone answers.
- *
- * <p>One round: take what is fresh, find the cycles through it among free listings
- * ({@link FreshCycleSearch}), pack them with a {@link PackingSolver} and turn each chosen cycle into a
- * proposal. Then:
- *
- * <ul>
- *   <li>everyone accepts → the exchange happens and its listings leave the market;
- *   <li>someone declines, the proposal expires or a listing is withdrawn → the other listings are
- *       unlocked and become fresh, so the next round looks at them again.
- * </ul>
- *
- * <p>A cycle left out of a round because it shared an owner with a chosen one must not be lost: the
- * other listings of the owners in chosen cycles become fresh for the next round. A cycle that shared
- * a listing with a chosen one is either gone (that listing was traded) or found again (that listing
- * was released as fresh).
+ * Rounds of the live market. Every few minutes the new cycles among free listings are found, the
+ * best ones are chosen and each becomes a proposal whose listings are locked until everyone answers.
+ * If everyone accepts, the exchange happens. If someone declines, it expires or a listing is
+ * withdrawn, the other listings are released and become fresh for the next round. The other
+ * listings of the owners in a proposal also become fresh, so a cycle left out now is found again.
  */
 public final class MatchingRounds {
     private static final PackingSolver GREEDY = new GreedySolver();
@@ -55,7 +43,6 @@ public final class MatchingRounds {
         this.search = new FreshCycleSearch(market, k, cyclesPerListing, cyclesPerEdge, nodeBudget);
     }
 
-    /** Runs one round and returns the new proposals. */
     public Round run(Budget budget) {
         FreshChanges fresh = market.drainFresh();
         FreshSearchResult found = search.find(fresh, this::isFree);
@@ -70,9 +57,8 @@ public final class MatchingRounds {
     }
 
     /**
-     * Turns owner-disjoint cycles of free listings into proposals and locks their listings, as a
-     * round does with the cycles it chose. Used for cycles found elsewhere, such as by the
-     * {@link NightlyOptimizer}.
+     * Turns cycles chosen elsewhere (e.g. by the {@link NightlyOptimizer}) into proposals and locks
+     * their listings.
      */
     public List<Proposal> propose(List<Cycle> cycles) {
         Set<Integer> owners = new HashSet<>();
@@ -105,10 +91,7 @@ public final class MatchingRounds {
         return List.copyOf(proposals);
     }
 
-    /**
-     * The owner of {@code listingId} accepts its proposal. Returns true if that completed the
-     * exchange; its listings then leave the market.
-     */
+    /** Returns true if this answer completed the exchange; its listings then leave the market. */
     public boolean accept(int listingId) {
         Proposal p = proposalOf(listingId);
         Set<Integer> accepted = acceptedBy.get(p.id());
@@ -121,14 +104,13 @@ public final class MatchingRounds {
         return true;
     }
 
-    /** The proposal of {@code listingId} falls through (declined or expired); its listings are released. */
+    /** Declined or expired: the proposal is dropped and its listings are released. */
     public void decline(int listingId) {
         Proposal p = proposalOf(listingId);
         close(p);
         p.cycle().vertices().forEach(market::markFresh);
     }
 
-    /** The owner withdraws a listing; a proposal it was in falls through. */
     public void withdraw(int listingId) {
         if (proposalOfListing.containsKey(listingId)) {
             decline(listingId);

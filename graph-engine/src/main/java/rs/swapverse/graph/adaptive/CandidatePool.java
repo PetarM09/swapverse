@@ -14,12 +14,9 @@ import rs.swapverse.graph.Edge;
 import rs.swapverse.graph.Graph;
 
 /**
- * Candidate cycles of a changing market, kept up to date without enumerating everything again.
- *
- * <p>Every cycle is indexed by the edges it uses. Removing an edge or a listing therefore removes
- * exactly the cycles that depended on it. Adding edge {@code a -> b} creates exactly the cycles that
- * close through it, found by {@link BoundedCycleFinder#findThroughEdge}. Each change returns a
- * {@link CandidateDelta}, which {@link IncrementalEngine} uses to decide what has to be solved again.
+ * All candidate cycles of a changing market, kept up to date without searching everything again.
+ * Every cycle is indexed by the edges it uses, so removing an edge removes exactly its cycles, and a
+ * new edge adds the cycles that close through it.
  */
 public final class CandidatePool {
     private final Graph graph;
@@ -27,7 +24,6 @@ public final class CandidatePool {
     private final Map<String, Cycle> cycles = new TreeMap<>();
     private final Map<Long, Set<String>> byEdge = new HashMap<>();
 
-    /** Enumerates all cycles of length at most {@code k} in {@code graph}; later changes go through this pool. */
     public CandidatePool(Graph graph, int k) {
         this.graph = graph;
         this.k = k;
@@ -38,7 +34,6 @@ public final class CandidatePool {
         return k;
     }
 
-    /** Current candidate cycles, ordered by canonical key. */
     public List<Cycle> cycles() {
         return List.copyOf(cycles.values());
     }
@@ -47,13 +42,11 @@ public final class CandidatePool {
         return cycles.size();
     }
 
-    /** New listing; it has no edges yet, so no cycle changes. */
     public CandidateDelta addListing(int listingId, int ownerId) {
         graph.vertex(listingId, ownerId);
         return CandidateDelta.none();
     }
 
-    /** Withdrawn listing: every cycle through it disappears. */
     public CandidateDelta removeListing(int listingId) {
         List<Cycle> removed = new ArrayList<>();
         for (Edge e : graph.outgoing(listingId)) {
@@ -63,7 +56,6 @@ public final class CandidatePool {
         return new CandidateDelta(List.of(), removed);
     }
 
-    /** The owner of {@code to} now accepts {@code from}. */
     public CandidateDelta addEdge(int from, int to, long weight) {
         graph.edge(from, to, weight);
         List<Cycle> added = new ArrayList<>();
@@ -76,14 +68,13 @@ public final class CandidatePool {
         return new CandidateDelta(added, List.of());
     }
 
-    /** The owner of {@code to} no longer accepts {@code from}. */
     public CandidateDelta removeEdge(int from, int to) {
         List<Cycle> removed = unindex(edgeKey(from, to));
         graph.removeEdge(from, to);
         return new CandidateDelta(List.of(), removed);
     }
 
-    /** New compatibility score: the cycles through the edge are replaced by ones with the new weight. */
+    /** New score of an edge: its cycles are replaced by ones with the new weight. */
     public CandidateDelta changeWeight(int from, int to, long weight) {
         CandidateDelta removed = removeEdge(from, to);
         CandidateDelta added = addEdge(from, to, weight);

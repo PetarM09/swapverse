@@ -11,25 +11,10 @@ import rs.swapverse.graph.Cycle;
 import rs.swapverse.graph.weight.FreshCycleStart.Found;
 
 /**
- * Cycles of the live market that pass through at least one fresh listing.
- *
- * <p>Between two rounds only fresh listings can be part of a new cycle (see {@link MarketState}), so
- * a round searches from them alone instead of from the whole market. For a fresh listing s:
- *
- * <ol>
- *   <li>a breadth-first search backwards over incoming edges gives, for every listing v, the fewest
- *       edges d(v) from v back to s (only up to K − 1);
- *   <li>a depth-first search forwards from s extends a path only to a listing v with
- *       length + d(v) ≤ K, so every path it extends can still close into a cycle of at most K
- *       listings. Listings must be free (not in an open proposal) and owners distinct.
- * </ol>
- *
- * <p>The best {@code perListing} cycles of each fresh listing (and {@code perEdge} of each fresh
- * edge, which is far more common and usually adds little) are kept, ranked by the number of
- * traders and then by the sum of fit levels (the order of the weights M + level), and the work per
- * fresh listing is capped at {@code nodeBudget} search nodes (a tenth of that per fresh edge), so a
- * round has a predictable cost.
- * Weights use M = 2n + 1 for the n listings that appear in the returned cycles.
+ * Finds the new cycles of the live market, the ones through a fresh listing or a fresh edge, so a
+ * round does not have to search the whole market. From each fresh listing it first goes backwards
+ * to know how far every listing is from it, and then forwards only along paths that can still close
+ * within K. The work per start is limited and only the best cycles of each start are kept.
  */
 public final class FreshCycleSearch {
     private final MarketState market;
@@ -38,7 +23,6 @@ public final class FreshCycleSearch {
     private final int perEdge;
     private final long edgeNodeBudget;
 
-    /** A fresh edge gets this many times fewer search nodes than a fresh listing. */
     static final int EDGE_BUDGET_SHARE = 10;
     private final long nodeBudget;
 
@@ -54,10 +38,6 @@ public final class FreshCycleSearch {
         this.nodeBudget = nodeBudget;
     }
 
-    /**
-     * Cycles of free listings that pass through a fresh listing or use a fresh edge. Starts are
-     * searched in parallel.
-     */
     public FreshSearchResult find(FreshChanges fresh, IntPredicate free) {
         List<FreshCycleStart> starts = new ArrayList<>();
         for (int s : fresh.listings()) {

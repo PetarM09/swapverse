@@ -11,24 +11,14 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Finds the best offers the owner of a listing would accept, without comparing every pair of listings.
- *
- * <p>Offers are indexed by category and by a cell of a map grid (about {@value #CELL_KM} km), each
- * cell sorted by value; offers exchanged by courier are also indexed by category alone. For a
- * receiving listing b only the wanted categories (and related ones, if its owner accepts them) are visited, in person only the cells
- * within reach of b, and by courier (when b uses one) the whole country.
- *
- * <p>Candidates are ranked by: favourite first, then level, then the value difference to b, then
- * distance, then listing id. They are visited in order of increasing value difference, and the
- * search stops as soon as no remaining candidate can enter the best {@code limit}: a candidate outside
- * the {@value CompatibilityRules#EQUAL_VALUE_PERCENT}% value window can reach level 2 at most (a
- * related category never more than level 1), and its value difference is larger than that of every kept one.
- *
- * <p>The grid works in degrees and does not wrap around the antimeridian; that is enough for one
- * country.
+ * Finds the best offers for a listing without comparing every pair of listings.
+ * Offers are indexed by category and by a map cell of about 50 km, sorted by value, and courier
+ * offers also by category alone. A search looks only at the wanted categories and the cells within
+ * reach, goes outwards from the receiver's value and stops as soon as no remaining offer can get
+ * into the best {@code limit}.
  */
 public final class CompatibilityIndex {
-    /** Offers kept per listing on the platform: a person does not need more choices than this. */
+    /** Offers kept per listing. */
     public static final int DEFAULT_LIMIT = 50;
 
     static final double CELL_KM = 50;
@@ -65,7 +55,6 @@ public final class CompatibilityIndex {
         courier.forEach((category, list) -> byCourier.put(category, sortedByValue(list)));
     }
 
-    /** Adds an offer to the index. Cost: one copy of its cell and courier lists. */
     public void add(Offer o) {
         if (byId.putIfAbsent(o.listingId(), o) != null) {
             throw new IllegalArgumentException("Duplicate listing " + o.listingId());
@@ -77,7 +66,7 @@ public final class CompatibilityIndex {
         }
     }
 
-    /** Removes the offer of listing {@code listingId}; returns it, or null if it was not indexed. */
+    /** Removes an offer; returns it, or null if it was not in the index. */
     public Offer remove(int listingId) {
         Offer o = byId.remove(listingId);
         if (o == null) {
@@ -95,17 +84,14 @@ public final class CompatibilityIndex {
         return byId.get(listingId);
     }
 
-    /**
-     * True if {@code a} ranks above {@code b} as an offer to {@code receiver} (same order as
-     * {@link #incoming}: favourite, level, value difference, distance, listing id).
-     */
+    /** True if {@code a} is a better offer than {@code b} for {@code receiver}. */
     public static boolean ranksAbove(Offer a, int levelA, Offer b, int levelB, Offer receiver, Wish wish) {
         return OfferSearch.ranksAbove(a, levelA, b, levelB, receiver, wish);
     }
 
     /**
-     * The best at most {@code limit} offers that pass the filter of {@code wish}, the wish of the owner
-     * of {@code receiver}, best first.
+     * The best {@code limit} offers that the owner of {@code receiver} accepts, best first:
+     * favourite, then level, then value difference, then distance.
      */
     public List<Incoming> incoming(Offer receiver, Wish wish, int limit) {
         if (limit < 1) {

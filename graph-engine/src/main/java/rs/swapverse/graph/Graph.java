@@ -9,22 +9,9 @@ import java.util.Objects;
 import java.util.TreeMap;
 
 /**
- * Compatibility graph of one market snapshot.
- *
- * <ul>
- *   <li>A <b>vertex</b> is a listing, identified by its {@code listingId}. Each listing has exactly one
- *       owner ({@code ownerId}); one owner may have several listings.
- *   <li>An <b>edge</b> {@code a -> b} with weight {@code w} means: the owner of listing {@code b}
- *       accepts listing {@code a}, with compatibility score {@code w >= 0}. In a cycle, {@code a} is
- *       given to the owner of {@code b}.
- *   <li>Edges between two listings of the same owner are rejected: nobody trades with themselves.
- *   <li>Weights are integers (fixed precision). The adapter scales the database score in [0, 1],
- *       e.g. by 1 000 000.
- * </ul>
- *
- * <p>The graph is built from a snapshot with {@link #vertex} and {@link #edge}. In incremental mode
- * it is then changed with {@link #removeEdge} and {@link #removeVertex}. Iteration order is
- * deterministic (ascending listing id), so every algorithm is reproducible.
+ * Compatibility graph. A vertex is a listing with its owner, and edge {@code a -> b} means that the
+ * owner of {@code b} accepts {@code a}. Edges between two listings of the same owner are not allowed.
+ * Listings are kept sorted by id, so every algorithm gives the same result on every run.
  */
 public final class Graph {
     private final NavigableMap<Integer, Integer> owners = new TreeMap<>();
@@ -32,7 +19,6 @@ public final class Graph {
     private final Map<Integer, NavigableMap<Integer, Long>> in = new HashMap<>();
     private int edgeCount;
 
-    /** Adds listing {@code listingId} owned by {@code ownerId}. */
     public Graph vertex(int listingId, int ownerId) {
         if (owners.putIfAbsent(listingId, ownerId) != null) {
             throw new IllegalArgumentException("Duplicate vertex " + listingId);
@@ -55,7 +41,6 @@ public final class Graph {
         return this;
     }
 
-    /** Removes edge {@code from -> to}; the owner of {@code to} no longer accepts {@code from}. */
     public Graph removeEdge(int from, int to) {
         if (!hasEdge(from, to)) {
             throw new IllegalArgumentException("No edge " + from + " -> " + to);
@@ -66,7 +51,7 @@ public final class Graph {
         return this;
     }
 
-    /** Removes listing {@code listingId} together with all its incoming and outgoing edges. */
+    /** Removes the listing with all its edges. */
     public Graph removeVertex(int listingId) {
         owner(listingId);
         for (int to : List.copyOf(out.get(listingId).keySet())) {
@@ -85,12 +70,10 @@ public final class Graph {
         return owners.containsKey(listingId);
     }
 
-    /** Owner of listing {@code listingId}. */
     public int owner(int listingId) {
         return Objects.requireNonNull(owners.get(listingId), "Unknown vertex");
     }
 
-    /** All listing ids in ascending order. */
     public List<Integer> vertices() {
         return List.copyOf(owners.keySet());
     }
@@ -103,12 +86,10 @@ public final class Graph {
         return edgeCount;
     }
 
-    /** Outgoing edges of {@code listingId}, ascending by target id. */
     public List<Edge> outgoing(int listingId) {
         return out.get(listingId).entrySet().stream().map(e -> new Edge(e.getKey(), e.getValue())).toList();
     }
 
-    /** Sources of the edges into {@code listingId}, ascending. */
     public List<Integer> predecessors(int listingId) {
         return List.copyOf(in.get(listingId).keySet());
     }
@@ -117,11 +98,6 @@ public final class Graph {
         return out.containsKey(from) && out.get(from).containsKey(to);
     }
 
-    /**
-     * Weight of edge {@code from -> to}.
-     *
-     * @throws IllegalArgumentException if there is no such edge
-     */
     public long weight(int from, int to) {
         Long w = out.getOrDefault(from, Collections.emptyNavigableMap()).get(to);
         if (w == null) {

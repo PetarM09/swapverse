@@ -20,25 +20,11 @@ import rs.swapverse.graph.Tarjan;
 import rs.swapverse.graph.pricing.PricingWorker.Scored;
 
 /**
- * Pricing problem of column generation: find cycles that would improve the current LP solution.
- *
- * <p>The LP over the known cycles gives a dual price π(u) ≥ 0 for every owner u. A cycle c improves
- * the LP iff its reduced cost W(c) − Σ_{u ∈ c} π(u) is positive. Every owner in a cycle gives exactly
- * one listing, so the reduced cost splits over edges: edge a → b gets r(a, b) = w(a, b) − π(owner(a)),
- * and the reduced cost of a cycle is the sum of r over its edges.
- *
- * <p>Search: for every start listing s (the smallest listing of the cycle, as in
- * {@code BoundedCycleFinder}) a depth-first search extends simple paths over listings greater than s
- * in the same strongly connected component, with distinct owners and at most K listings. A path
- * ending in u with reduced weight r and t edges still allowed is cut when
- * {@code r + back_s[t][u] ≤ threshold}, where {@code back_s[t][u]} is the largest reduced weight of
- * any walk from u back to s with at most t edges over the allowed listings. It is computed for each
- * start by dynamic programming in O(K·|E|). It ignores owners and simplicity, so it never cuts an
- * improving cycle, but unlike a bound that only looks forward it requires the path to close.
- *
- * <p>The threshold starts at {@code minReduced} and rises to the worst kept cycle once
- * {@code limit} cycles are kept. Starts are searched in parallel; each worker keeps its own best
- * cycles, which are merged at the end.
+ * Pricing for column generation: finds cycles that would improve the current LP solution.
+ * With the dual price of every owner, the reduced cost of a cycle is its weight minus the prices of
+ * its owners, and it splits over the edges. The search is a DFS like in BoundedCycleFinder; before
+ * each start it computes the best possible way back to the start in t steps, and cuts a path that
+ * cannot close into a good enough cycle.
  */
 public final class PricingSearch {
     private static final double EPS = 1e-6;
@@ -128,7 +114,6 @@ public final class PricingSearch {
         }
     }
 
-    /** Orders every adjacency list by reduced weight, best first (heuristic mode only). */
     private void sortByReduced() {
         for (int i = 0; i < n; i++) {
             Integer[] order = new Integer[to[i].length];
@@ -152,18 +137,16 @@ public final class PricingSearch {
     }
 
     /**
-     * Returns up to {@code limit} cycles with the largest positive reduced cost under {@code duals}
-     * (owner → π; missing owners have π = 0). If {@code timeLimit} runs out, {@code complete} is
-     * false and a missing cycle does not prove that none exists.
+     * Up to {@code limit} cycles with the largest positive reduced cost. If time runs out,
+     * {@code complete} is false and finding nothing proves nothing.
      */
     public static PricingResult find(Graph g, int k, Map<Integer, Double> duals, int limit, Duration timeLimit) {
         return find(g, k, duals, limit, EPS, timeLimit);
     }
 
     /**
-     * Like {@link #find(Graph, int, Map, int, Duration)}, but returns cycles whose reduced cost is
-     * greater than {@code minReduced}, which may be negative. Used to collect every cycle that can
-     * still appear in a solution better than a known one.
+     * Like {@link #find(Graph, int, Map, int, Duration)}, but returns every cycle with reduced cost above
+     * {@code minReduced}, which may be negative.
      */
     public static PricingResult find(Graph g, int k, Map<Integer, Double> duals, int limit, double minReduced, Duration timeLimit) {
         if (k < 2 || limit < 1) {
@@ -173,10 +156,8 @@ public final class PricingSearch {
     }
 
     /**
-     * Fast heuristic pricing: from every listing the path is extended only along the {@code beam}
-     * best edges by reduced weight, so the search visits at most about n · beam^(K−1) paths. It
-     * finds improving cycles quickly while there are many, but finding none proves nothing, so
-     * {@code complete} is always false.
+     * Fast version that follows only the {@code beam} best edges from each listing. Good while there
+     * are many improving cycles, but never complete.
      */
     public static PricingResult findGreedy(Graph g, int k, Map<Integer, Double> duals, int limit, int beam, Duration timeLimit) {
         if (k < 2 || limit < 1 || beam < 1) {
