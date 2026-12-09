@@ -27,8 +27,6 @@ import java.util.TreeMap;
  * deterministic (ascending listing id), so every algorithm is reproducible.
  */
 public final class Graph {
-    /** Outgoing edge to listing {@code to} with weight {@code weight}. */
-    public record Edge(int to, long weight) {}
 
     private final NavigableMap<Integer, Integer> owners = new TreeMap<>();
     private final Map<Integer, NavigableMap<Integer, Long>> out = new HashMap<>();

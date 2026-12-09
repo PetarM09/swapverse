@@ -17,6 +17,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicInteger;
 import rs.swapverse.graph.Cycle;
+import rs.swapverse.graph.Edge;
 import rs.swapverse.graph.Graph;
 import rs.swapverse.graph.Tarjan;
 
@@ -102,7 +103,7 @@ public final class PricingSearch {
         reduced = new double[n][];
         weight = new long[n][];
         for (int i = 0; i < n; i++) {
-            List<Graph.Edge> out = g.outgoing(ids[i]);
+            List<Edge> out = g.outgoing(ids[i]);
             double price = duals.getOrDefault(g.owner(ids[i]), 0.0);
             to[i] = new int[out.size()];
             reduced[i] = new double[out.size()];

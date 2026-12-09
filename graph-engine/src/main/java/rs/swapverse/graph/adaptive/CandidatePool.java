@@ -10,6 +10,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import rs.swapverse.graph.BoundedCycleFinder;
 import rs.swapverse.graph.Cycle;
+import rs.swapverse.graph.Edge;
 import rs.swapverse.graph.Graph;
 
 /**
@@ -79,7 +80,7 @@ public final class CandidatePool {
     /** Withdrawn listing: every cycle through it disappears. */
     public Delta removeListing(int listingId) {
         List<Cycle> removed = new ArrayList<>();
-        for (Graph.Edge e : graph.outgoing(listingId)) {
+        for (Edge e : graph.outgoing(listingId)) {
             removed.addAll(unindex(edgeKey(listingId, e.to())));
         }
         graph.removeVertex(listingId);

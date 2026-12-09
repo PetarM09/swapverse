@@ -42,7 +42,7 @@ class CycleEnumerationOracleTest {
             int k = 2 + random.nextInt(3);
             List<Cycle> all = BoundedCycleFinder.find(g, k);
             for (int from : g.vertices()) {
-                for (Graph.Edge e : g.outgoing(from)) {
+                for (Edge e : g.outgoing(from)) {
                     Set<String> expected = all.stream()
                             .filter(c -> usesEdge(c, from, e.to()))
                             .map(Cycle::canonicalKey)

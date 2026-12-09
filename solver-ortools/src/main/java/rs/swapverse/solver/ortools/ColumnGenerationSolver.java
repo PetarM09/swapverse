@@ -18,6 +18,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import rs.swapverse.graph.BoundedCycleFinder;
 import rs.swapverse.graph.Cycle;
+import rs.swapverse.graph.Edge;
 import rs.swapverse.graph.Graph;
 import rs.swapverse.graph.pricing.PricingSearch;
 import rs.swapverse.graph.solver.Budget;
@@ -260,7 +261,7 @@ public final class ColumnGenerationSolver {
             listingsOf.computeIfAbsent(graph.owner(v), o -> new ArrayList<>()).add(v);
         }
         for (int v : graph.vertices()) {
-            for (Graph.Edge e : graph.outgoing(v)) {
+            for (Edge e : graph.outgoing(v)) {
                 residual.edge(v, e.to(), e.weight());
             }
         }
@@ -398,7 +399,7 @@ public final class ColumnGenerationSolver {
     static long trivialBound(Graph graph) {
         Map<Integer, Long> bestIncoming = new HashMap<>();
         for (int v : graph.vertices()) {
-            for (Graph.Edge e : graph.outgoing(v)) {
+            for (Edge e : graph.outgoing(v)) {
                 bestIncoming.merge(graph.owner(e.to()), e.weight(), Math::max);
             }
         }

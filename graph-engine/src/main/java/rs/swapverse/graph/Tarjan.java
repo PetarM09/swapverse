@@ -24,7 +24,7 @@ import java.util.TreeSet;
  */
 public final class Tarjan {
     /** One DFS stack frame: the vertex and an iterator over the edges not yet explored. */
-    private record Frame(int vertex, Iterator<Graph.Edge> edges) {}
+    private record Frame(int vertex, Iterator<Edge> edges) {}
 
     private final Graph graph;
     private final Map<Integer, Integer> index = new HashMap<>();
