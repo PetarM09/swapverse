@@ -201,6 +201,11 @@ public final class MarketState {
         return wishes.size();
     }
 
+    /** Ids of all listings on the market. */
+    public Set<Integer> listings() {
+        return Collections.unmodifiableSet(wishes.keySet());
+    }
+
     public Offer offer(int listingId) {
         return index.offer(listingId);
     }

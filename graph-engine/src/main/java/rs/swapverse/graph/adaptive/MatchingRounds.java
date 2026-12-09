@@ -68,14 +68,36 @@ public final class MatchingRounds {
         Solution greedy = GREEDY.solve(found.cycles());
         Solution solved = solver.solve(found.cycles(), budget);
         Solution solution = solved.value() >= greedy.value() ? solved : greedy;
-        List<Proposal> proposals = new ArrayList<>();
+        List<Proposal> proposals = propose(solution.cycles());
+        int freshEdges = fresh.edges().values().stream().mapToInt(Set::size).sum();
+        return new Round(proposals, fresh.listings().size(), freshEdges, found.cycles().size(),
+                found.complete(), solution);
+    }
+
+    /**
+     * Turns owner-disjoint cycles of free listings into proposals and locks their listings, as a
+     * round does with the cycles it chose. Used for cycles found elsewhere, such as by the
+     * {@link NightlyOptimizer}.
+     */
+    public List<Proposal> propose(List<Cycle> cycles) {
         Set<Integer> owners = new HashSet<>();
-        for (Cycle c : solution.cycles()) {
+        for (Cycle c : cycles) {
+            for (int v : c.vertices()) {
+                if (!market.contains(v) || !isFree(v)) {
+                    throw new IllegalArgumentException("Listing " + v + " is not free on the market");
+                }
+            }
+            if (!Collections.disjoint(owners, c.owners())) {
+                throw new IllegalArgumentException("Cycles share an owner");
+            }
+            owners.addAll(c.owners());
+        }
+        List<Proposal> proposals = new ArrayList<>();
+        for (Cycle c : cycles) {
             Proposal p = new Proposal(nextId++, c);
             open.put(p.id(), p);
             acceptedBy.put(p.id(), new HashSet<>());
             c.vertices().forEach(v -> proposalOfListing.put(v, p.id()));
-            owners.addAll(c.owners());
             proposals.add(p);
         }
         for (int owner : owners) {
@@ -85,9 +107,7 @@ public final class MatchingRounds {
                 }
             }
         }
-        int freshEdges = fresh.edges().values().stream().mapToInt(Set::size).sum();
-        return new Round(List.copyOf(proposals), fresh.listings().size(), freshEdges, found.cycles().size(),
-                found.complete(), solution);
+        return List.copyOf(proposals);
     }
 
     /**
