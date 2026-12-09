@@ -85,7 +85,10 @@ final class DemoMarket {
         Offer offer = new Offer(nextListing++, owner, c.id(), condition, value, lat, lon);
         Set<Integer> wanted = new HashSet<>();
         wanted.add(otherCategory(c.id()));
-        if (random.nextDouble() < 0.5) {
+        if (random.nextDouble() < 0.6) {
+            wanted.add(otherCategory(c.id()));
+        }
+        if (random.nextDouble() < 0.3) {
             wanted.add(otherCategory(c.id()));
         }
         Wish wish = new Wish(wanted, Condition.values()[1 + random.nextInt(3)], value / 4, 30, Set.of());

@@ -11,11 +11,13 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.stream.Collectors;
 import rs.swapverse.graph.adaptive.MatchingRounds;
 import rs.swapverse.graph.solver.Budget;
 import rs.swapverse.graph.weight.CompatibilityIndex;
+import rs.swapverse.graph.weight.Condition;
 import rs.swapverse.graph.weight.MarketState;
 import rs.swapverse.solver.ortools.CpSatSolver;
 
@@ -33,6 +35,9 @@ import rs.swapverse.solver.ortools.CpSatSolver;
  */
 public final class MarketDemo {
     private static final int K = 5;
+    private static final Map<Condition, String> CONDITION_NAMES = Map.of(Condition.NEW, "novo",
+            Condition.LIKE_NEW, "kao novo", Condition.GOOD, "dobro", Condition.USED, "korišćeno",
+            Condition.DAMAGED, "oštećeno");
     private static final int INITIAL_PEOPLE = 120;
     private static final int PEOPLE_PER_ROUND = 10;
     private static final double ACCEPT_PROBABILITY = 0.85;
@@ -116,9 +121,11 @@ public final class MarketDemo {
 
     private static Shown show(DemoMarket.Listing l, int round) {
         String wants = l.wish().categories().stream().sorted().map(c -> DemoMarket.category(c).name())
-                .collect(Collectors.joining(", "));
+                .collect(Collectors.joining(", "))
+                + " (stanje bar " + CONDITION_NAMES.get(l.wish().minCondition())
+                + ", doplata do " + String.format(Locale.ROOT, "%,d", l.wish().maxCashMinor() / 100).replace(',', '.') + " din)";
         return new Shown(l.offer().listingId(), l.owner(), l.offer().ownerId(), l.offer().categoryId(),
-                l.offer().valueMinor() / 100, l.offer().condition().name(), wants, l.offer().latitude(),
+                l.offer().valueMinor() / 100, CONDITION_NAMES.get(l.offer().condition()), wants, l.offer().latitude(),
                 l.offer().longitude(), round);
     }
 

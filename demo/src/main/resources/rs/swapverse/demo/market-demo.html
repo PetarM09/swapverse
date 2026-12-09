@@ -58,7 +58,7 @@
 const D = /*DATA*/null;
 const GROUP_COLORS = {1:"#4e79a7", 2:"#59a14f", 3:"#f28e2b", 4:"#b07aa1"};
 const CYCLE_COLORS = ["#e15759","#4e79a7","#59a14f","#9c755f","#edc948","#76b7b2","#ff9da7","#af7aa1","#f28e2b","#2f4b7c"];
-const LEVEL_WORDS = {1:"slabo poklapanje", 2:"dobro poklapanje", 3:"odlično poklapanje"};
+const LEVEL_WORDS = {1:"slabo poklapanje (tražena kategorija, ali ni stanje ni vrednost)", 2:"dobro poklapanje (tražena kategorija, stanje ili vrednost odstupa)", 3:"odlično poklapanje (tražena kategorija, stanje i vrednost)"};
 const byId = new Map(D.listings.map(l => [l.id, l]));
 const proposalById = new Map();
 D.frames.forEach(f => f.proposals.forEach(p => proposalById.set(p.id, p)));
