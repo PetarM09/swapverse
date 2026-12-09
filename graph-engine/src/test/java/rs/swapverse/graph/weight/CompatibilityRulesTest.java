@@ -30,10 +30,20 @@ class CompatibilityRulesTest {
     }
 
     @Test
-    @DisplayName("Missing exactly one condition of a perfect fit is level 2, missing more is level 1")
+    @DisplayName("Missing the wanted condition or an equal value is level 2, missing both is level 1")
     void partialFit() {
-        assertEquals(Optional.of(2), level(offer(11, Condition.GOOD, 50_000)));
-        assertEquals(Optional.of(1), level(offer(11, Condition.USED, 50_000)));
+        assertEquals(Optional.of(2), level(offer(10, Condition.USED, 50_000)));
+        assertEquals(Optional.of(1), level(offer(10, Condition.USED, 60_000)));
+    }
+
+    @DisplayName("A related category is no match unless the receiver accepts related ones, and then only level 1")
+    @Test
+    void relatedCategoryOnlyWhenAccepted() {
+        Offer scooter = offer(11, Condition.NEW, 50_000);
+        Wish alsoRelated = new Wish(Set.of(10), Condition.GOOD, 10_000, 50, Set.of(), true);
+
+        assertTrue(level(scooter).isEmpty());
+        assertEquals(Optional.of(1), CompatibilityRules.level(scooter, RECEIVER, alsoRelated, PARENT));
     }
 
     @Test

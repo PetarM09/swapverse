@@ -11,14 +11,15 @@ import rs.swapverse.graph.Graph;
  * <p>For edge {@code a -> b} (listing a would go to the owner of listing b) the rules look at a from
  * the point of view of the receiver, the owner of b, and that owner's {@link Wish} for b.
  *
- * <p><b>Filter</b> (the edge exists only if all hold): a's category is wanted or related (it has the
- * same parent as a wanted category); a's condition is at most one step below the wanted one; the receiver would pay at most
+ * <p><b>Filter</b> (the edge exists only if all hold): a's category is one the receiver asked for
+ * (or, only if the receiver accepts related categories, has the same parent as one); a's condition is at most one step below the wanted one; the receiver would pay at most
  * {@code maxCashMinor} on top (value(a) − value(b)); the owners are at most {@code maxDistanceKm}
  * apart, unless both listings are exchanged by courier.
  *
- * <p><b>Level</b>: a perfect fit means exactly the wanted category, at least the wanted condition
- * and values within {@value #EQUAL_VALUE_PERCENT}% of each other (no cash needed). Level 3 is a perfect
- * fit or a favourite, level 2 misses exactly one of the three, level 1 misses more.
+ * <p><b>Level</b> of an offer in a wanted category: 3 if it has at least the wanted condition and the
+ * values are within {@value #EQUAL_VALUE_PERCENT}% of each other (no cash needed), 2 if it misses one
+ * of the two, 1 if it misses both. An offer of a related category is never better than 1, and a
+ * favourite is always 3.
  *
  * <p><b>Weight</b> = M + level with M = 2n + 1 for n listings. A packing with P traders weighs
  * M·P + L with P ≤ L ≤ 3P, so any packing with one more trader outweighs every packing with fewer:
@@ -41,7 +42,7 @@ public final class CompatibilityRules {
         }
         boolean exactCategory = receiverWish.categories().contains(a.categoryId());
         Integer parent = parentOf.get(a.categoryId());
-        boolean relatedCategory = parent != null
+        boolean relatedCategory = receiverWish.acceptRelated() && parent != null
                 && receiverWish.categories().stream().anyMatch(c -> parent.equals(parentOf.get(c)));
         int conditionGap = a.condition().stepsBelow(receiverWish.minCondition());
         long cash = a.valueMinor() - b.valueMinor();
@@ -54,8 +55,11 @@ public final class CompatibilityRules {
         if (receiverWish.favourites().contains(a.listingId())) {
             return Optional.of(3);
         }
-        int missing = (exactCategory ? 0 : 1) + (conditionGap <= 0 ? 0 : 1) + (equalValue(a.valueMinor(), b.valueMinor()) ? 0 : 1);
-        return Optional.of(3 - Math.min(missing, 2));
+        if (!exactCategory) {
+            return Optional.of(1);
+        }
+        int missing = (conditionGap <= 0 ? 0 : 1) + (equalValue(a.valueMinor(), b.valueMinor()) ? 0 : 1);
+        return Optional.of(3 - missing);
     }
 
     /** Weight of an edge with the given level in a snapshot of {@code listings} listings. */

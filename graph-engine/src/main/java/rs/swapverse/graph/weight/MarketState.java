@@ -341,7 +341,7 @@ public final class MarketState {
     private void indexReceiver(Offer b, Wish wish, boolean add) {
         Set<Integer> exact = new HashSet<>(wish.categories());
         Set<Integer> parents = new HashSet<>();
-        for (int c : wish.categories()) {
+        for (int c : wish.acceptRelated() ? wish.categories() : Set.<Integer>of()) {
             Integer parent = parentOf.get(c);
             if (parent != null) {
                 parents.add(parent);

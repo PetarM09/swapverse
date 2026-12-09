@@ -22,7 +22,7 @@ class CompatibilityIndexTest {
     @DisplayName("Keeps the best offers: better fit first, then the closer value")
     void keepsBestOffers() {
         List<Offer> offers = List.of(RECEIVER,
-                bike(1, 11, 50_000, 44.80, false),  // related category: level 2
+                bike(1, 11, 50_000, 44.80, false),  // related category, not asked for
                 bike(2, 10, 54_000, 44.80, false),  // level 3, 4 000 apart
                 bike(3, 10, 49_000, 44.80, false),  // level 3, 1 000 apart
                 bike(4, 10, 50_000, 43.30, false)); // level 3, but about 170 km away in person

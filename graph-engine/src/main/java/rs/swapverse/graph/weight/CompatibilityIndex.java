@@ -16,14 +16,14 @@ import java.util.Set;
  *
  * <p>Offers are indexed by category and by a cell of a map grid (about {@value #CELL_KM} km), each
  * cell sorted by value; offers exchanged by courier are also indexed by category alone. For a
- * receiving listing b only the wanted and related categories are visited, in person only the cells
+ * receiving listing b only the wanted categories (and related ones, if its owner accepts them) are visited, in person only the cells
  * within reach of b, and by courier (when b uses one) the whole country.
  *
  * <p>Candidates are ranked by: favourite first, then level, then the value difference to b, then
  * distance, then listing id. They are visited in order of increasing value difference, and the
  * search stops as soon as no remaining candidate can enter the best {@code limit}: a candidate outside
- * the {@value CompatibilityRules#EQUAL_VALUE_PERCENT}% value window can reach level 2 at most (level
- * 1 for a related category), and its value difference is larger than that of every kept one.
+ * the {@value CompatibilityRules#EQUAL_VALUE_PERCENT}% value window can reach level 2 at most (a
+ * related category never more than level 1), and its value difference is larger than that of every kept one.
  *
  * <p>The grid works in degrees and does not wrap around the antimeridian; that is enough for one
  * country.
@@ -129,7 +129,7 @@ public final class CompatibilityIndex {
         }
         Set<Integer> exact = wish.categories();
         Set<Integer> related = new HashSet<>();
-        for (int c : exact) {
+        for (int c : wish.acceptRelated() ? exact : Set.<Integer>of()) {
             Integer parent = parentOf.get(c);
             if (parent != null) {
                 related.addAll(childrenOf.getOrDefault(parent, Set.of()));
@@ -263,7 +263,7 @@ public final class CompatibilityIndex {
         private boolean cannotEnter(long delta) {
             boolean inWindow = delta * (100 - CompatibilityRules.EQUAL_VALUE_PERCENT)
                     <= value * CompatibilityRules.EQUAL_VALUE_PERCENT;
-            int bestLevel = (anyExact ? 3 : 2) - (inWindow ? 0 : 1);
+            int bestLevel = anyExact ? 3 - (inWindow ? 0 : 1) : 1;
             Candidate worst = kept.peek();
             return worst.favourite() || worst.level() > bestLevel || (worst.level() == bestLevel && worst.delta() < delta);
         }
