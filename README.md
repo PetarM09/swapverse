@@ -13,7 +13,8 @@ SWAPVERSE modeluje tržište razmene kao usmereni težinski graf: čvor je oglas
 | Putanja | Sadržaj |
 |---|---|
 | `graph-engine/` | Java 21 modul bez spoljnih zavisnosti: graf, iterativni Tarjan SCC, ograničena DFS pretraga ciklusa, konfliktni indeks, Greedy i Branch and Bound solveri, JUnit testovi |
-| `solver-ortools/` | Referentni egzaktni solver (cycle formulation u Google OR-Tools CP-SAT) |
+| `solver-ortools/` | Referentni egzaktni solver (cycle formulation u Google OR-Tools CP-SAT) i column generation |
+| `demo/` | Simulacija živog tržišta u jednom gradu: krugovi uparivanja na 10 minuta, prikaz na mapi u HTML stranici |
 | `db/migrations/` | PostgreSQL migracije (`V001__initial_schema.sql`, 25 tabela; format kompatibilan sa Flyway) |
 | `db/neo4j/` | Opciona Cypher projekcija za eksperiment (nije pokretana) |
 | `docs/` | Model baze, ERD, algoritamski dizajn, backlog i Kanban pravila |
@@ -42,6 +43,17 @@ Ili skripta koja posle testova pokreće i demo (Greedy 4, Exact 7):
 bash scripts/test.sh
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/test.ps1
 ```
+
+## Demo: krugovi uparivanja na mapi
+
+Simulira tržište u Novom Sadu: oglasi pristižu, svakih 10 minuta krug predlaže najbolje razmene među svežim oglasima, korisnici prihvataju ili odbijaju, a ishod svakog kruga se crta na mapi. Na kraju se u pregledaču otvara `target/swapverse-demo.html`.
+
+```bash
+bash scripts/demo.sh                                                    # Linux / macOS / Git Bash
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/demo.ps1    # Windows
+```
+
+Opcioni argumenti su broj krugova, seed i izlazni fajl, npr. `bash scripts/demo.sh 20 3 target/demo.html`.
 
 ## Lokalna baza (PostgreSQL 17)
 
