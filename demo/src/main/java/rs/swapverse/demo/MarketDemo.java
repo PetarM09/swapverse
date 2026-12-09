@@ -86,7 +86,7 @@ public final class MarketDemo {
             }
             List<Integer> arrivals = new ArrayList<>();
             for (int i = 0; i < (round == 0 ? INITIAL_PEOPLE : PEOPLE_PER_ROUND); i++) {
-                for (DemoMarket.Listing l : people.nextPerson()) {
+                for (DemoListing l : people.nextPerson()) {
                     market.add(l.offer(), l.wish());
                     arrivals.add(l.offer().listingId());
                     shown.put(l.offer().listingId(), show(l, round));
@@ -121,7 +121,7 @@ public final class MarketDemo {
         open(output);
     }
 
-    private static Shown show(DemoMarket.Listing l, int round) {
+    private static Shown show(DemoListing l, int round) {
         String wants = l.wish().categories().stream().sorted().map(c -> DemoMarket.category(c).name())
                 .collect(Collectors.joining(", "))
                 + " (stanje bar " + CONDITION_NAMES.get(l.wish().minCondition())

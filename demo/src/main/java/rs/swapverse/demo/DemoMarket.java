@@ -15,27 +15,23 @@ import rs.swapverse.graph.weight.Wish;
  * people with one or two listings, each listing with the wish of its owner.
  */
 final class DemoMarket {
-    record Category(int id, String name, int parent, long minValue, long maxValue) {}
-
-    record Listing(Offer offer, Wish wish, String owner) {}
-
-    static final List<Category> CATEGORIES = List.of(
-            new Category(10, "Mobilni telefon", 1, 15_000, 60_000),
-            new Category(11, "Laptop", 1, 30_000, 90_000),
-            new Category(12, "Slušalice", 1, 3_000, 15_000),
-            new Category(13, "Konzola", 1, 20_000, 50_000),
-            new Category(20, "Bicikl", 2, 10_000, 50_000),
-            new Category(21, "Trotinet", 2, 15_000, 40_000),
-            new Category(22, "Skije", 2, 8_000, 30_000),
-            new Category(23, "Bučice", 2, 3_000, 12_000),
-            new Category(30, "Gitara", 3, 8_000, 40_000),
-            new Category(31, "Komplet knjiga", 3, 1_500, 6_000),
-            new Category(32, "Društvena igra", 3, 2_000, 8_000),
-            new Category(33, "Fotoaparat", 3, 20_000, 70_000),
-            new Category(40, "Patike", 4, 5_000, 18_000),
-            new Category(41, "Jakna", 4, 6_000, 20_000),
-            new Category(42, "Sat", 4, 5_000, 40_000),
-            new Category(43, "Ranac", 4, 2_000, 9_000));
+    static final List<DemoCategory> CATEGORIES = List.of(
+            new DemoCategory(10, "Mobilni telefon", 1, 15_000, 60_000),
+            new DemoCategory(11, "Laptop", 1, 30_000, 90_000),
+            new DemoCategory(12, "Slušalice", 1, 3_000, 15_000),
+            new DemoCategory(13, "Konzola", 1, 20_000, 50_000),
+            new DemoCategory(20, "Bicikl", 2, 10_000, 50_000),
+            new DemoCategory(21, "Trotinet", 2, 15_000, 40_000),
+            new DemoCategory(22, "Skije", 2, 8_000, 30_000),
+            new DemoCategory(23, "Bučice", 2, 3_000, 12_000),
+            new DemoCategory(30, "Gitara", 3, 8_000, 40_000),
+            new DemoCategory(31, "Komplet knjiga", 3, 1_500, 6_000),
+            new DemoCategory(32, "Društvena igra", 3, 2_000, 8_000),
+            new DemoCategory(33, "Fotoaparat", 3, 20_000, 70_000),
+            new DemoCategory(40, "Patike", 4, 5_000, 18_000),
+            new DemoCategory(41, "Jakna", 4, 6_000, 20_000),
+            new DemoCategory(42, "Sat", 4, 5_000, 40_000),
+            new DemoCategory(43, "Ranac", 4, 2_000, 9_000));
 
     static final Map<Integer, String> GROUPS = Map.of(1, "Elektronika", 2, "Sport", 3, "Hobi", 4, "Moda");
 
@@ -59,27 +55,27 @@ final class DemoMarket {
         return parent;
     }
 
-    static Category category(int id) {
+    static DemoCategory category(int id) {
         return CATEGORIES.stream().filter(c -> c.id() == id).findFirst().orElseThrow();
     }
 
     /** The listings of one new person: one, or sometimes two. */
-    List<Listing> nextPerson() {
+    List<DemoListing> nextPerson() {
         int owner = nextOwner++;
         String name = FIRST[random.nextInt(FIRST.length)] + " "
                 + SURNAME_INITIALS.charAt(random.nextInt(SURNAME_INITIALS.length())) + ".";
         double lat = CENTER_LAT + random.nextGaussian() * 0.02;
         double lon = CENTER_LON + random.nextGaussian() * 0.03;
         int count = random.nextDouble() < 0.25 ? 2 : 1;
-        Listing[] listings = new Listing[count];
+        DemoListing[] listings = new DemoListing[count];
         for (int i = 0; i < count; i++) {
             listings[i] = listing(owner, name, lat, lon);
         }
         return List.of(listings);
     }
 
-    private Listing listing(int owner, String name, double lat, double lon) {
-        Category c = CATEGORIES.get(random.nextInt(CATEGORIES.size()));
+    private DemoListing listing(int owner, String name, double lat, double lon) {
+        DemoCategory c = CATEGORIES.get(random.nextInt(CATEGORIES.size()));
         long value = (c.minValue() + (long) (random.nextDouble() * (c.maxValue() - c.minValue()))) / 100 * 100 * 100;
         Condition condition = Condition.values()[random.nextInt(4)];
         Offer offer = new Offer(nextListing++, owner, c.id(), condition, value, lat, lon);
@@ -92,7 +88,7 @@ final class DemoMarket {
             wanted.add(otherCategory(c.id()));
         }
         Wish wish = new Wish(wanted, Condition.values()[1 + random.nextInt(3)], value / 4, 30, Set.of());
-        return new Listing(offer, wish, name);
+        return new DemoListing(offer, wish, name);
     }
 
     private int otherCategory(int own) {
