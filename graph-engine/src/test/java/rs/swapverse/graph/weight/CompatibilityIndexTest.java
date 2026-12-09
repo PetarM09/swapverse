@@ -27,8 +27,8 @@ class CompatibilityIndexTest {
                 bike(3, 10, 49_000, 44.80, false),  // level 3, 1 000 apart
                 bike(4, 10, 50_000, 43.30, false)); // level 3, but about 170 km away in person
 
-        List<CompatibilityIndex.Incoming> best = new CompatibilityIndex(offers, PARENT).incoming(RECEIVER, WANTS_BIKE, 2);
+        List<Incoming> best = new CompatibilityIndex(offers, PARENT).incoming(RECEIVER, WANTS_BIKE, 2);
 
-        assertEquals(List.of(new CompatibilityIndex.Incoming(3, 3), new CompatibilityIndex.Incoming(2, 3)), best);
+        assertEquals(List.of(new Incoming(3, 3), new Incoming(2, 3)), best);
     }
 }

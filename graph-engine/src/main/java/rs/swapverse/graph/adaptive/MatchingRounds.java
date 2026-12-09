@@ -13,7 +13,9 @@ import rs.swapverse.graph.solver.Budget;
 import rs.swapverse.graph.solver.GreedySolver;
 import rs.swapverse.graph.solver.PackingSolver;
 import rs.swapverse.graph.solver.Solution;
+import rs.swapverse.graph.weight.FreshChanges;
 import rs.swapverse.graph.weight.FreshCycleSearch;
+import rs.swapverse.graph.weight.FreshSearchResult;
 import rs.swapverse.graph.weight.MarketState;
 
 /**
@@ -62,8 +64,8 @@ public final class MatchingRounds {
 
     /** Runs one round and returns the new proposals. */
     public Round run(Budget budget) {
-        MarketState.Fresh fresh = market.drainFresh();
-        FreshCycleSearch.Result found = search.find(fresh, this::isFree);
+        FreshChanges fresh = market.drainFresh();
+        FreshSearchResult found = search.find(fresh, this::isFree);
         // the greedy packing is instant and guards against a solver that finds nothing within the budget
         Solution greedy = GREEDY.solve(found.cycles());
         Solution solved = solver.solve(found.cycles(), budget);

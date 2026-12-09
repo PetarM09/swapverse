@@ -30,7 +30,7 @@ class MarketStateTest {
         market.drainFresh();
         market.remove(4);
         assertArrayEquals(new int[] {2, 3}, market.incoming(1));
-        MarketState.Fresh fresh = market.drainFresh();
+        FreshChanges fresh = market.drainFresh();
         assertEquals(Set.of(), fresh.listings());
         assertEquals(Map.of(1, Set.of(3), 2, Set.of(3), 3, Set.of(1)), fresh.edges());
     }

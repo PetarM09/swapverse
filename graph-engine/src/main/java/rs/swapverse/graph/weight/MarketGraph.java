@@ -43,10 +43,10 @@ public final class MarketGraph {
             owners[i] = sorted[i].ownerId();
         }
         CompatibilityIndex index = new CompatibilityIndex(offers, parentOf);
-        List<List<CompatibilityIndex.Incoming>> incoming = Arrays.stream(sorted).parallel()
+        List<List<Incoming>> incoming = Arrays.stream(sorted).parallel()
                 .map(b -> {
                     Wish wish = wishByListing.get(b.listingId());
-                    return wish == null ? List.<CompatibilityIndex.Incoming>of() : index.incoming(b, wish, limit);
+                    return wish == null ? List.<Incoming>of() : index.incoming(b, wish, limit);
                 })
                 .toList();
         int[] inStart = new int[n + 1];
@@ -57,7 +57,7 @@ public final class MarketGraph {
         byte[] inLevel = new byte[inStart[n]];
         for (int i = 0; i < n; i++) {
             int e = inStart[i];
-            for (CompatibilityIndex.Incoming in : incoming.get(i)) {
+            for (Incoming in : incoming.get(i)) {
                 inFrom[e] = Arrays.binarySearch(ids, in.from());
                 inLevel[e++] = (byte) in.level();
             }

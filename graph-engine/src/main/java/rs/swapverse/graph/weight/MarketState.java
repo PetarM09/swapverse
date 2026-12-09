@@ -66,18 +66,6 @@ public final class MarketState {
     /** Receiver → offers that newly entered its best offers by a refill. */
     private final Map<Integer, Set<Integer>> freshEdges = new LinkedHashMap<>();
 
-    /** What changed since the last round: whole listings, and single edges (receiver → new offers). */
-    public record Fresh(Set<Integer> listings, Map<Integer, Set<Integer>> edges) {
-        public Fresh {
-            listings = Collections.unmodifiableSet(listings);
-            edges = Collections.unmodifiableMap(edges);
-        }
-
-        public boolean isEmpty() {
-            return listings.isEmpty() && edges.isEmpty();
-        }
-    }
-
     public MarketState(Map<Integer, Integer> parentOf, int limit) {
         if (limit < 1) {
             throw new IllegalArgumentException("limit >= 1");
@@ -105,7 +93,7 @@ public final class MarketState {
             state.indexReceiver(o, wish, true);
             state.outTo.put(o.listingId(), new HashSet<>());
         }
-        List<List<CompatibilityIndex.Incoming>> incoming = offers.parallelStream()
+        List<List<Incoming>> incoming = offers.parallelStream()
                 .map(b -> state.index.incoming(b, wishByListing.get(b.listingId()), limit))
                 .toList();
         for (int i = 0; i < offers.size(); i++) {
@@ -171,7 +159,7 @@ public final class MarketState {
     }
 
     /** Returns what is fresh since the last call and forgets it. */
-    public Fresh drainFresh() {
+    public FreshChanges drainFresh() {
         Set<Integer> listings = new LinkedHashSet<>(fresh);
         Map<Integer, Set<Integer>> edges = new LinkedHashMap<>();
         freshEdges.forEach((b, froms) -> {
@@ -190,7 +178,7 @@ public final class MarketState {
         });
         fresh.clear();
         freshEdges.clear();
-        return new Fresh(listings, edges);
+        return new FreshChanges(listings, edges);
     }
 
     public boolean contains(int listingId) {
@@ -282,7 +270,7 @@ public final class MarketState {
         outTo.get(x.listingId()).add(b); // a cycle over the new edge x -> b contains x, which is fresh
     }
 
-    private void setIncoming(int b, List<CompatibilityIndex.Incoming> best) {
+    private void setIncoming(int b, List<Incoming> best) {
         int[] old = inFrom.get(b);
         if (old != null) {
             for (int a : old) {
