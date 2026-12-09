@@ -20,6 +20,7 @@ import rs.swapverse.graph.BoundedCycleFinder;
 import rs.swapverse.graph.Cycle;
 import rs.swapverse.graph.Edge;
 import rs.swapverse.graph.Graph;
+import rs.swapverse.graph.pricing.PricingResult;
 import rs.swapverse.graph.pricing.PricingSearch;
 import rs.swapverse.graph.solver.Budget;
 import rs.swapverse.graph.solver.Solution;
@@ -136,7 +137,7 @@ public final class ColumnGenerationSolver {
                 int added = addNew(PricingSearch.findGreedy(graph, k, duals, columnsPerIteration, BEAM,
                         until(generationEnd)), columns, lp);
                 if (added == 0) {
-                    PricingSearch.Result exact = PricingSearch.find(graph, k, duals, columnsPerIteration, until(generationEnd));
+                    PricingResult exact = PricingSearch.find(graph, k, duals, columnsPerIteration, until(generationEnd));
                     added = addNew(exact, columns, lp);
                     if (exact.complete() && added > 0) {
                         // Every cycle has rc <= the best one found, and a solution has at most maxCycles cycles.
@@ -177,7 +178,7 @@ public final class ColumnGenerationSolver {
         boolean enumerationComplete = false;
         if (lpProven) {
             double gap = lpValue - lowerBound;
-            PricingSearch.Result near = PricingSearch.find(graph, k, duals, ENUMERATION_CAP, -gap - 1e-6, until(enumerationEnd));
+            PricingResult near = PricingSearch.find(graph, k, duals, ENUMERATION_CAP, -gap - 1e-6, until(enumerationEnd));
             enumerationComplete = near.complete() && near.cycles().size() < ENUMERATION_CAP;
             near.cycles().forEach(c -> columns.putIfAbsent(c.canonicalKey(), c));
         }
@@ -206,7 +207,7 @@ public final class ColumnGenerationSolver {
         return new Result(solution, lpValue, lpProven, iterations, candidates.size(), enumerationComplete);
     }
 
-    private static int addNew(PricingSearch.Result priced, Map<String, Cycle> columns, LpMaster lp) {
+    private static int addNew(PricingResult priced, Map<String, Cycle> columns, LpMaster lp) {
         int added = 0;
         for (Cycle c : priced.cycles()) {
             if (columns.putIfAbsent(c.canonicalKey(), c) == null) {

@@ -3,14 +3,11 @@ package rs.swapverse.graph.pricing;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Comparator;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.PriorityQueue;
 import java.util.Set;
-import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -20,6 +17,7 @@ import rs.swapverse.graph.Cycle;
 import rs.swapverse.graph.Edge;
 import rs.swapverse.graph.Graph;
 import rs.swapverse.graph.Tarjan;
+import rs.swapverse.graph.pricing.PricingWorker.Scored;
 
 /**
  * Pricing problem of column generation: find cycles that would improve the current LP solution.
@@ -43,34 +41,26 @@ import rs.swapverse.graph.Tarjan;
  * cycles, which are merged at the end.
  */
 public final class PricingSearch {
-    /** Cycles found, best first, and whether the search finished within its time limit. */
-    public record Result(List<Cycle> cycles, boolean complete, long nodes) {}
 
     private static final double EPS = 1e-6;
-    private static final int CLOCK_CHECK_INTERVAL = 4096;
     private static final int THREADS = Math.max(1, Runtime.getRuntime().availableProcessors());
 
-    private record Scored(Cycle cycle, double reduced) {}
-
-    private static final Comparator<Scored> WORST_FIRST =
-            Comparator.comparingDouble(Scored::reduced).thenComparing(s -> s.cycle().canonicalKey(), Comparator.reverseOrder());
-
     // Compact graph: listings are renumbered 0..n-1 in ascending id order, so "greater id" = "greater index".
-    private final int n;
-    private final int k;
-    private final int[] ids;
-    private final int[] owner;
-    private final int[] ownerIds;
-    private final int[] component;
-    private final int[][] to;
-    private final double[][] reduced;
-    private final long[][] weight;
-    private final int[][] from;
-    private final double[][] reducedIn;
-    private final int limit;
-    private final double minReduced;
-    private final long deadline;
-    private final int beam;
+    final int n;
+    final int k;
+    final int[] ids;
+    final int[] owner;
+    final int[] ownerIds;
+    final int[] component;
+    final int[][] to;
+    final double[][] reduced;
+    final long[][] weight;
+    final int[][] from;
+    final double[][] reducedIn;
+    final int limit;
+    final double minReduced;
+    final long deadline;
+    final int beam;
 
     private PricingSearch(Graph g, int k, Map<Integer, Double> duals, int limit, double minReduced, Duration timeLimit,
                           int beam) {
@@ -167,7 +157,7 @@ public final class PricingSearch {
      * (owner → π; missing owners have π = 0). If {@code timeLimit} runs out, {@code complete} is
      * false and a missing cycle does not prove that none exists.
      */
-    public static Result find(Graph g, int k, Map<Integer, Double> duals, int limit, Duration timeLimit) {
+    public static PricingResult find(Graph g, int k, Map<Integer, Double> duals, int limit, Duration timeLimit) {
         return find(g, k, duals, limit, EPS, timeLimit);
     }
 
@@ -176,7 +166,7 @@ public final class PricingSearch {
      * greater than {@code minReduced}, which may be negative. Used to collect every cycle that can
      * still appear in a solution better than a known one.
      */
-    public static Result find(Graph g, int k, Map<Integer, Double> duals, int limit, double minReduced, Duration timeLimit) {
+    public static PricingResult find(Graph g, int k, Map<Integer, Double> duals, int limit, double minReduced, Duration timeLimit) {
         if (k < 2 || limit < 1) {
             throw new IllegalArgumentException("k >= 2 and limit >= 1");
         }
@@ -189,19 +179,19 @@ public final class PricingSearch {
      * finds improving cycles quickly while there are many, but finding none proves nothing, so
      * {@code complete} is always false.
      */
-    public static Result findGreedy(Graph g, int k, Map<Integer, Double> duals, int limit, int beam, Duration timeLimit) {
+    public static PricingResult findGreedy(Graph g, int k, Map<Integer, Double> duals, int limit, int beam, Duration timeLimit) {
         if (k < 2 || limit < 1 || beam < 1) {
             throw new IllegalArgumentException("k >= 2, limit >= 1 and beam >= 1");
         }
-        Result r = new PricingSearch(g, k, duals, limit, EPS, timeLimit, beam).run();
-        return new Result(r.cycles(), false, r.nodes());
+        PricingResult r = new PricingSearch(g, k, duals, limit, EPS, timeLimit, beam).run();
+        return new PricingResult(r.cycles(), false, r.nodes());
     }
 
-    private Result run() {
+    private PricingResult run() {
         AtomicInteger nextStart = new AtomicInteger();
-        List<Worker> workers = new ArrayList<>();
+        List<PricingWorker> workers = new ArrayList<>();
         for (int t = 0; t < THREADS; t++) {
-            workers.add(new Worker(nextStart));
+            workers.add(new PricingWorker(this, nextStart));
         }
         boolean complete = true;
         if (THREADS == 1 || n < 64) {
@@ -222,201 +212,18 @@ public final class PricingSearch {
                 pool.shutdownNow();
             }
         }
-        PriorityQueue<Scored> merged = new PriorityQueue<>(WORST_FIRST);
+        PriorityQueue<Scored> merged = new PriorityQueue<>(PricingWorker.WORST_FIRST);
         long nodes = 0;
-        for (Worker w : workers) {
-            nodes += w.nodes;
-            for (Scored s : w.best) {
+        for (PricingWorker w : workers) {
+            nodes += w.nodes();
+            for (Scored s : w.best()) {
                 merged.add(s);
                 if (merged.size() > limit) {
                     merged.poll();
                 }
             }
         }
-        List<Cycle> cycles = merged.stream().sorted(WORST_FIRST.reversed()).map(Scored::cycle).toList();
-        return new Result(cycles, complete, nodes);
-    }
-
-    /** Searches the starts handed out by a shared counter. */
-    private final class Worker implements Callable<Boolean> {
-        private final AtomicInteger nextStart;
-        private final PriorityQueue<Scored> best = new PriorityQueue<>(WORST_FIRST);
-        private final int[] path = new int[k];
-        private final boolean[] ownerUsed = new boolean[n];
-        private final double[][] back = beam > 0 ? null : new double[k + 1][n];
-        private final double[] closing = new double[n];
-        private int length;
-        private int start;
-        private long nodes;
-
-        Worker(AtomicInteger nextStart) {
-            this.nextStart = nextStart;
-        }
-
-        @Override
-        public Boolean call() {
-            Arrays.fill(closing, Double.NaN);
-            for (int s = nextStart.getAndIncrement(); s < n; s = nextStart.getAndIncrement()) {
-                start = s;
-                if (beam > 0) {
-                    path[0] = s;
-                    length = 1;
-                    ownerUsed[owner[s]] = true;
-                    for (int j = 0; j < from[s].length; j++) {
-                        closing[from[s][j]] = reducedIn[s][j];
-                    }
-                    boolean finished = greedy(s, 0.0, 0L);
-                    for (int u : from[s]) {
-                        closing[u] = Double.NaN;
-                    }
-                    ownerUsed[owner[s]] = false;
-                    if (!finished) {
-                        return false;
-                    }
-                    continue;
-                }
-                if (!computeBack()) {
-                    continue; // no walk back to s can be good enough
-                }
-                path[0] = s;
-                length = 1;
-                ownerUsed[owner[s]] = true;
-                boolean finished = extend(s, 0.0, 0L);
-                ownerUsed[owner[s]] = false;
-                if (!finished) {
-                    return false;
-                }
-            }
-            return true;
-        }
-
-        private boolean allowed(int u) {
-            return u > start && component[u] == component[start];
-        }
-
-        /**
-         * back[t][u] = largest reduced weight of a walk from u to start with 1..t edges whose inner
-         * listings are allowed. Returns false if even the best closed walk from start is not above the
-         * threshold.
-         */
-        private boolean computeBack() {
-            Arrays.fill(back[0], Double.NEGATIVE_INFINITY);
-            for (int t = 1; t <= k; t++) {
-                double[] prev = back[t - 1];
-                double[] cur = back[t];
-                for (int u = start; u < n; u++) {
-                    if (u != start && !allowed(u)) {
-                        cur[u] = Double.NEGATIVE_INFINITY;
-                        continue;
-                    }
-                    double bestWalk = prev[u];
-                    int[] next = to[u];
-                    double[] r = reduced[u];
-                    for (int j = 0; j < next.length; j++) {
-                        int x = next[j];
-                        if (x == start) {
-                            bestWalk = Math.max(bestWalk, r[j]);
-                        } else if (x > start && prev[x] != Double.NEGATIVE_INFINITY && component[x] == component[start]) {
-                            bestWalk = Math.max(bestWalk, r[j] + prev[x]);
-                        }
-                    }
-                    cur[u] = bestWalk;
-                }
-            }
-            return back[k][start] > threshold();
-        }
-
-        /** Returns false if the time limit was reached. */
-        private boolean extend(int v, double reducedSoFar, long weightSoFar) {
-            if (++nodes % CLOCK_CHECK_INTERVAL == 0 && System.nanoTime() - deadline > 0) {
-                return false;
-            }
-            int[] next = to[v];
-            for (int j = 0; j < next.length; j++) {
-                int u = next[j];
-                double r = reducedSoFar + reduced[v][j];
-                long w = weightSoFar + weight[v][j];
-                if (u == start) {
-                    if (length >= 2 && r > threshold()) {
-                        keep(w, r);
-                    }
-                    continue;
-                }
-                if (length >= k || !allowed(u) || ownerUsed[owner[u]]) {
-                    continue;
-                }
-                int edgesLeft = k - length; // edges still possible after u, including the closing one
-                if (r + back[edgesLeft][u] <= threshold()) {
-                    continue;
-                }
-                path[length++] = u;
-                ownerUsed[owner[u]] = true;
-                boolean ok = extend(u, r, w);
-                ownerUsed[owner[u]] = false;
-                length--;
-                if (!ok) {
-                    return false;
-                }
-            }
-            return true;
-        }
-
-        /** Heuristic mode: closes the path if possible, then follows the {@code beam} best edges. */
-        private boolean greedy(int v, double reducedSoFar, long weightSoFar) {
-            if (++nodes % CLOCK_CHECK_INTERVAL == 0 && System.nanoTime() - deadline > 0) {
-                return false;
-            }
-            if (length >= 2 && !Double.isNaN(closing[v]) && reducedSoFar + closing[v] > threshold()) {
-                keep(weightSoFar + closingWeight(v), reducedSoFar + closing[v]);
-            }
-            if (length >= k) {
-                return true;
-            }
-            int[] next = to[v];
-            int taken = 0;
-            for (int j = 0; j < next.length && taken < beam; j++) {
-                int u = next[j];
-                if (!allowed(u) || ownerUsed[owner[u]]) {
-                    continue;
-                }
-                taken++;
-                path[length++] = u;
-                ownerUsed[owner[u]] = true;
-                boolean ok = greedy(u, reducedSoFar + reduced[v][j], weightSoFar + weight[v][j]);
-                ownerUsed[owner[u]] = false;
-                length--;
-                if (!ok) {
-                    return false;
-                }
-            }
-            return true;
-        }
-
-        private long closingWeight(int v) {
-            int[] next = to[v];
-            for (int j = 0; j < next.length; j++) {
-                if (next[j] == start) {
-                    return weight[v][j];
-                }
-            }
-            throw new IllegalStateException("no edge back to start");
-        }
-
-        private double threshold() {
-            return best.size() < limit ? minReduced : Math.max(minReduced, best.peek().reduced());
-        }
-
-        private void keep(long w, double r) {
-            List<Integer> vertices = new ArrayList<>(length);
-            Set<Integer> owners = new HashSet<>();
-            for (int i = 0; i < length; i++) {
-                vertices.add(ids[path[i]]);
-                owners.add(ownerIds[path[i]]);
-            }
-            best.add(new Scored(new Cycle(vertices, owners, w), r));
-            if (best.size() > limit) {
-                best.poll();
-            }
-        }
+        List<Cycle> cycles = merged.stream().sorted(PricingWorker.WORST_FIRST.reversed()).map(Scored::cycle).toList();
+        return new PricingResult(cycles, complete, nodes);
     }
 }
