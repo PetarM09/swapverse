@@ -38,12 +38,6 @@ import rs.swapverse.graph.weight.MarketState;
  * was released as fresh).
  */
 public final class MatchingRounds {
-    /** An exchange offered to the owners of its listings. */
-    public record Proposal(int id, Cycle cycle) {}
-
-    /** What one round did. */
-    public record Round(List<Proposal> proposals, int freshListings, int freshEdges, int candidates,
-                        boolean searchComplete, Solution solution) {}
 
     private static final PackingSolver GREEDY = new GreedySolver();
 

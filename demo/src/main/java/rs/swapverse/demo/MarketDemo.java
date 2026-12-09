@@ -15,6 +15,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.stream.Collectors;
 import rs.swapverse.graph.adaptive.MatchingRounds;
+import rs.swapverse.graph.adaptive.Proposal;
+import rs.swapverse.graph.adaptive.Round;
 import rs.swapverse.graph.solver.Budget;
 import rs.swapverse.graph.weight.CompatibilityIndex;
 import rs.swapverse.graph.weight.Condition;
@@ -71,7 +73,7 @@ public final class MarketDemo {
         for (int round = 0; round < rounds; round++) {
             String time = START.plusMinutes(10L * round).toString();
             Map<Integer, Boolean> outcomes = new LinkedHashMap<>();
-            for (MatchingRounds.Proposal p : new ArrayList<>(matching.openProposals().values())) {
+            for (Proposal p : new ArrayList<>(matching.openProposals().values())) {
                 boolean everyone = p.cycle().vertices().stream().allMatch(v -> people.randomUnit() < ACCEPT_PROBABILITY);
                 if (everyone) {
                     p.cycle().vertices().forEach(matching::accept);
@@ -91,10 +93,10 @@ public final class MarketDemo {
                 }
             }
             long start = System.nanoTime();
-            MatchingRounds.Round result = matching.run(Budget.of(Duration.ofSeconds(2)));
+            Round result = matching.run(Budget.of(Duration.ofSeconds(2)));
             long millis = (System.nanoTime() - start) / 1_000_000;
             List<Proposed> proposals = new ArrayList<>();
-            for (MatchingRounds.Proposal p : result.proposals()) {
+            for (Proposal p : result.proposals()) {
                 List<Integer> c = p.cycle().vertices();
                 List<Integer> levels = new ArrayList<>();
                 for (int i = 0; i < c.size(); i++) {

@@ -26,15 +26,13 @@ import rs.swapverse.graph.solver.Solution;
  * optimum, the same value as solving everything from scratch.
  */
 public final class IncrementalEngine {
-    /** What the last update cost. */
-    public record Stats(int components, int resolved, Duration elapsed) {}
 
     private final CandidatePool pool;
     private final PackingSolver solver;
     private final Budget budget;
     private Map<Set<String>, Solution> byComponent = new HashMap<>();
     private Solution solution;
-    private Stats stats;
+    private EngineStats stats;
 
     /** Solves the initial market. {@code budget} applies to each component separately. */
     public IncrementalEngine(CandidatePool pool, PackingSolver solver, Budget budget) {
@@ -52,12 +50,12 @@ public final class IncrementalEngine {
         return solution;
     }
 
-    public Stats lastStats() {
+    public EngineStats lastStats() {
         return stats;
     }
 
     /** Updates the solution after the pool changed by {@code delta}. */
-    public Solution apply(CandidatePool.Delta delta) {
+    public Solution apply(CandidateDelta delta) {
         if (!delta.isEmpty()) {
             Set<String> touched = delta.touchedKeys();
             byComponent.keySet().removeIf(component -> component.stream().anyMatch(touched::contains));
@@ -95,6 +93,6 @@ public final class IncrementalEngine {
         Duration elapsed = Duration.ofNanos(System.nanoTime() - start);
         solution = new Solution("incremental-" + solver.name(), chosen, value, upper, proven, elapsed, nodes)
                 .requireValid(candidates);
-        stats = new Stats(components.size(), resolved, elapsed);
+        stats = new EngineStats(components.size(), resolved, elapsed);
     }
 }

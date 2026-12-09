@@ -53,7 +53,7 @@ class IncrementalEngineTest {
 
         assertEquals(1, solver.calls.size());
         assertEquals(List.of("4>5>6"), solver.calls.getFirst().stream().map(Cycle::canonicalKey).toList());
-        assertEquals(new IncrementalEngine.Stats(2, 1, engine.lastStats().elapsed()), engine.lastStats());
+        assertEquals(new EngineStats(2, 1, engine.lastStats().elapsed()), engine.lastStats());
     }
 
     @Test

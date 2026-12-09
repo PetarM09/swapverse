@@ -29,7 +29,7 @@ class NightlyOptimizerTest {
             1, Set.of(4, 6), 2, Set.of(1, 8), 3, Set.of(2), 4, Set.of(3),
             5, Set.of(1), 6, Set.of(5), 7, Set.of(3), 8, Set.of(7));
 
-    private static final NightlyOptimizer.WindowSolver EXACT =
+    private static final WindowSolver EXACT =
             (window, budget) -> new BranchAndBoundSolver().solve(BoundedCycleFinder.find(window, 5), budget).cycles();
 
     @Test
@@ -48,7 +48,7 @@ class NightlyOptimizerTest {
         List<Cycle> start = List.of(Cycle.of(graph, List.of(1, 2, 3, 4)));
 
         for (int windowSize : new int[] {3, 5, 100}) {
-            NightlyOptimizer.Result r = new NightlyOptimizer(market, EXACT, windowSize, 2)
+            NightlyResult r = new NightlyOptimizer(market, EXACT, windowSize, 2)
                     .run(start, id -> true, id -> 0, Duration.ofSeconds(5));
             Set<Integer> owners = new HashSet<>();
             r.cycles().forEach(c -> c.owners().forEach(o -> assertTrue(owners.add(o), "owner used twice")));
