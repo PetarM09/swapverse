@@ -133,6 +133,11 @@ public final class MarketState {
         }
     }
 
+    /** True if something changed since the last {@link #drainFresh}, so a search may find new cycles. */
+    public boolean hasFresh() {
+        return !fresh.isEmpty() || !freshEdges.isEmpty();
+    }
+
     /** Returns what is fresh since the last call and clears it. */
     public FreshChanges drainFresh() {
         Set<Integer> listings = new LinkedHashSet<>(fresh);

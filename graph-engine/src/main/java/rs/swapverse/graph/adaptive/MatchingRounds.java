@@ -7,6 +7,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.LongSupplier;
@@ -210,6 +211,11 @@ public final class MatchingRounds {
 
     public boolean isFree(int listingId) {
         return !proposalOfListing.containsKey(listingId);
+    }
+
+    public Optional<Proposal> openProposalOf(int listingId) {
+        Long id = proposalOfListing.get(listingId);
+        return id == null ? Optional.empty() : Optional.of(open.get(id));
     }
 
     public Map<Long, Proposal> openProposals() {
