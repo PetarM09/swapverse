@@ -4,10 +4,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import rs.swapverse.graph.Cycle;
 import rs.swapverse.graph.solver.Budget;
 import rs.swapverse.graph.solver.GreedySolver;
 import rs.swapverse.graph.weight.Condition;
@@ -19,9 +21,16 @@ class MatchingRoundsTest {
     private final MarketState market = new MarketState(Map.of(), 50);
     private final MatchingRounds rounds = new MatchingRounds(market, new GreedySolver(), 5, 100, 10, 1_000_000);
 
+    private static Offer offer(int id, int category) {
+        return new Offer(id, id, category, Condition.GOOD, 1_000, 44.8, 20.46);
+    }
+
+    private static Wish wants(int category) {
+        return new Wish(Set.of(category), Condition.GOOD, 0, 30, Set.of());
+    }
+
     private void add(int id, int category, int wanted) {
-        market.add(new Offer(id, id, category, Condition.GOOD, 1_000, 44.8, 20.46),
-                new Wish(Set.of(wanted), Condition.GOOD, 0, 30, Set.of()));
+        market.add(offer(id, category), wants(wanted));
     }
 
     @Test
@@ -88,5 +97,27 @@ class MatchingRoundsTest {
         assertTrue(rounds.openProposals().isEmpty());
         assertTrue(rounds.isFree(1));
         assertFalse(market.contains(2));
+    }
+
+    @Test
+    @DisplayName("After a restart, restored proposals keep their ids and answers and new ids continue after them")
+    void restoredProposalsKeepIdsAndAnswers() {
+        add(1, 10, 11);
+        add(2, 11, 10);
+        Cycle cycle = rounds.run(Budget.unlimited()).proposals().getFirst().cycle();
+
+        MarketState rebuilt = MarketState.build(List.of(offer(1, 10), offer(2, 11), offer(3, 12), offer(4, 13)),
+                Map.of(1, wants(11), 2, wants(10), 3, wants(13), 4, wants(12)), Map.of(), 50);
+        MatchingRounds restarted = new MatchingRounds(rebuilt, new GreedySolver(), 5, 100, 10, 1_000_000);
+        restarted.restore(List.of(new OpenProposal(new Proposal(41, cycle), Set.of(1))));
+        rebuilt.markFresh(3); // arrived after the last round before the restart
+
+        List<Proposal> next = restarted.run(Budget.unlimited()).proposals();
+        assertEquals(1, next.size());
+        assertEquals(42, next.getFirst().id());
+        assertEquals(Set.of(3, 4), Set.copyOf(next.getFirst().cycle().vertices()));
+        assertFalse(restarted.isFree(1));
+        assertTrue(restarted.accept(2));
+        assertFalse(rebuilt.contains(1));
     }
 }

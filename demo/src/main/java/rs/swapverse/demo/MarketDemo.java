@@ -41,10 +41,10 @@ public final class MarketDemo {
     private record Shown(int id, String owner, int ownerId, int category, long valueDinars, String condition,
                          String wants, double lat, double lon, int born) {}
 
-    private record Proposed(int id, List<Integer> cycle, List<Integer> levels) {}
+    private record Proposed(long id, List<Integer> cycle, List<Integer> levels) {}
 
     private record Frame(int round, String time, List<Integer> arrivals, List<Proposed> proposals,
-                         Map<Integer, Boolean> outcomes, int fresh, int freshEdges, int candidates, long millis,
+                         Map<Long, Boolean> outcomes, int fresh, int freshEdges, int candidates, long millis,
                          int listings, int tradedSoFar) {}
 
     private MarketDemo() {}
@@ -65,7 +65,7 @@ public final class MarketDemo {
         System.out.printf("SWAPVERSE demo: %d rounds, K = %d, seed %d%n%n", rounds, K, seed);
         for (int round = 0; round < rounds; round++) {
             String time = START.plusMinutes(10L * round).toString();
-            Map<Integer, Boolean> outcomes = new LinkedHashMap<>();
+            Map<Long, Boolean> outcomes = new LinkedHashMap<>();
             for (Proposal p : new ArrayList<>(matching.openProposals().values())) {
                 boolean everyone = p.cycle().vertices().stream().allMatch(v -> people.randomUnit() < ACCEPT_PROBABILITY);
                 if (everyone) {

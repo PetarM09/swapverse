@@ -8,6 +8,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.LongSupplier;
 import rs.swapverse.graph.Cycle;
 import rs.swapverse.graph.solver.Budget;
 import rs.swapverse.graph.solver.GreedySolver;
@@ -25,6 +27,9 @@ import rs.swapverse.graph.weight.MarketState;
  * withdrawn, the other listings are released and become fresh for the next round. The other
  * listings of the owners in a proposal also become fresh, so a cycle left out now is found again.
  * When a proposal expires, those who did not answer are paused until they come back.
+ *
+ * After a restart the market is built from a snapshot and the open proposals are put back with
+ * {@link #restore}, keeping their ids and the answers already given.
  */
 public final class MatchingRounds {
     private static final PackingSolver GREEDY = new GreedySolver();
@@ -32,16 +37,25 @@ public final class MatchingRounds {
     private final MarketState market;
     private final PackingSolver solver;
     private final FreshCycleSearch search;
-    private final Map<Integer, Proposal> open = new LinkedHashMap<>();
-    private final Map<Integer, Integer> proposalOfListing = new HashMap<>();
-    private final Map<Integer, Set<Integer>> acceptedBy = new HashMap<>();
-    private int nextId = 1;
+    private final Map<Long, Proposal> open = new LinkedHashMap<>();
+    private final Map<Integer, Long> proposalOfListing = new HashMap<>();
+    private final Map<Long, Set<Integer>> acceptedBy = new HashMap<>();
+    private final AtomicLong counter = new AtomicLong(1);
+    private final LongSupplier ids;
 
+    /** Proposal ids count from 1. */
     public MatchingRounds(MarketState market, PackingSolver solver, int k, int cyclesPerListing, int cyclesPerEdge,
                           long nodeBudget) {
+        this(market, solver, k, cyclesPerListing, cyclesPerEdge, nodeBudget, null);
+    }
+
+    /** Proposal ids come from {@code ids}, e.g. a database sequence, so the engine and the database agree. */
+    public MatchingRounds(MarketState market, PackingSolver solver, int k, int cyclesPerListing, int cyclesPerEdge,
+                          long nodeBudget, LongSupplier ids) {
         this.market = market;
         this.solver = solver;
         this.search = new FreshCycleSearch(market, k, cyclesPerListing, cyclesPerEdge, nodeBudget);
+        this.ids = ids != null ? ids : counter::getAndIncrement;
     }
 
     public Round run(Budget budget) {
@@ -75,13 +89,15 @@ public final class MatchingRounds {
             owners.addAll(c.owners());
         }
         List<Proposal> proposals = new ArrayList<>();
+        Set<Long> newIds = new HashSet<>();
         for (Cycle c : cycles) {
-            Proposal p = new Proposal(nextId++, c);
-            open.put(p.id(), p);
-            acceptedBy.put(p.id(), new HashSet<>());
-            c.vertices().forEach(v -> proposalOfListing.put(v, p.id()));
-            proposals.add(p);
+            long id = ids.getAsLong();
+            if (open.containsKey(id) || !newIds.add(id)) {
+                throw new IllegalStateException("Proposal id " + id + " is already taken");
+            }
+            proposals.add(new Proposal(id, c));
         }
+        proposals.forEach(p -> lock(p, Set.of()));
         for (int owner : owners) {
             for (int listing : market.listingsOf(owner)) {
                 if (isFree(listing)) {
@@ -90,6 +106,44 @@ public final class MatchingRounds {
             }
         }
         return List.copyOf(proposals);
+    }
+
+    /**
+     * Puts back the proposals that were open when the service stopped, right after the market is built
+     * from the same snapshot and before any round. Their listings are locked again and nothing becomes
+     * fresh. Everything is checked first, so a bad snapshot changes nothing.
+     */
+    public void restore(List<OpenProposal> proposals) {
+        if (!open.isEmpty()) {
+            throw new IllegalStateException("Proposals can only be restored before any other");
+        }
+        Set<Long> seen = new HashSet<>();
+        Set<Integer> locked = new HashSet<>();
+        for (OpenProposal o : proposals) {
+            Proposal p = o.proposal();
+            List<Integer> listings = p.cycle().vertices();
+            if (!seen.add(p.id())) {
+                throw new IllegalArgumentException("Proposal " + p.id() + " is given twice");
+            }
+            for (int v : listings) {
+                if (!market.contains(v)) {
+                    throw new IllegalArgumentException("Listing " + v + " is not on the market");
+                }
+                if (!locked.add(v)) {
+                    throw new IllegalArgumentException("Listing " + v + " is in two proposals");
+                }
+            }
+            if (!listings.containsAll(o.accepted()) || o.accepted().size() == listings.size()) {
+                throw new IllegalArgumentException("Proposal " + p.id() + " has answers that do not fit it");
+            }
+        }
+        long last = 0;
+        for (OpenProposal o : proposals) {
+            lock(o.proposal(), o.accepted());
+            last = Math.max(last, o.proposal().id());
+        }
+        // only matters when the ids are counted here
+        counter.accumulateAndGet(last + 1, Math::max);
     }
 
     /** Returns true if this answer completed the exchange; its listings then leave the market. */
@@ -116,7 +170,7 @@ public final class MatchingRounds {
      * The deadline passed: the proposal is dropped, those who accepted are released and the listings
      * of those who did not answer are paused. Returns the paused listings.
      */
-    public List<Integer> expire(int proposalId) {
+    public List<Integer> expire(long proposalId) {
         Proposal p = open.get(proposalId);
         if (p == null) {
             throw new IllegalArgumentException("Proposal " + proposalId + " is not open");
@@ -158,16 +212,22 @@ public final class MatchingRounds {
         return !proposalOfListing.containsKey(listingId);
     }
 
-    public Map<Integer, Proposal> openProposals() {
+    public Map<Long, Proposal> openProposals() {
         return Collections.unmodifiableMap(open);
     }
 
     private Proposal proposalOf(int listingId) {
-        Integer id = proposalOfListing.get(listingId);
+        Long id = proposalOfListing.get(listingId);
         if (id == null) {
             throw new IllegalArgumentException("Listing " + listingId + " is not in an open proposal");
         }
         return open.get(id);
+    }
+
+    private void lock(Proposal p, Set<Integer> accepted) {
+        open.put(p.id(), p);
+        acceptedBy.put(p.id(), new HashSet<>(accepted));
+        p.cycle().vertices().forEach(v -> proposalOfListing.put(v, p.id()));
     }
 
     private void close(Proposal p) {
