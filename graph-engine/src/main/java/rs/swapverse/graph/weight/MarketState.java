@@ -17,6 +17,8 @@ import java.util.Set;
  * It also remembers what is fresh since the last round: new listings, listings released from a
  * proposal, and single new edges that appear when a receiver gets a new offer after a removal. Every
  * new cycle has to go through one of them, so a round searches only from there.
+ *
+ * A paused listing is off the market, with no edges, but is kept so that it can come back unchanged.
  */
 public final class MarketState {
     /** Receivers are indexed by how far they are willing to go (in km). */
@@ -37,6 +39,9 @@ public final class MarketState {
     private final Set<Integer> fresh = new LinkedHashSet<>();
     // receiver -> offers that newly became one of its best
     private final Map<Integer, Set<Integer>> freshEdges = new LinkedHashMap<>();
+    private final Map<Integer, Paused> paused = new HashMap<>();
+
+    private record Paused(Offer offer, Wish wish) {}
 
     private record CellKey(int category, boolean parent, int tier, long cell) {}
 
@@ -76,6 +81,9 @@ public final class MarketState {
     }
 
     public void add(Offer x, Wish wish) {
+        if (wishes.containsKey(x.listingId()) || paused.containsKey(x.listingId())) {
+            throw new IllegalArgumentException("Listing " + x.listingId() + " is already on the market or paused");
+        }
         index.add(x);
         wishes.put(x.listingId(), wish);
         listingsOfOwner.computeIfAbsent(x.ownerId(), o -> new ArrayList<>()).add(x.listingId());
@@ -90,37 +98,33 @@ public final class MarketState {
         }
     }
 
-    /** Removes a listing; receivers that had it as an offer get a replacement. */
+    /** Removes a listing, paused or not; receivers that had it as an offer get a replacement. */
     public void remove(int listingId) {
-        Offer x = index.remove(listingId);
-        if (x == null) {
-            throw new IllegalArgumentException("Unknown listing " + listingId);
+        if (paused.remove(listingId) == null) {
+            detach(listingId);
         }
-        Wish wish = wishes.remove(listingId);
-        List<Integer> siblings = listingsOfOwner.get(x.ownerId());
-        siblings.remove(Integer.valueOf(listingId));
-        if (siblings.isEmpty()) {
-            listingsOfOwner.remove(x.ownerId());
+    }
+
+    /** Takes a listing off the market like {@link #remove}, but keeps it for {@link #resume}. */
+    public void pause(int listingId) {
+        Wish wish = wishes.get(listingId);
+        if (wish == null) {
+            throw new IllegalArgumentException("Listing " + listingId + " is not on the market");
         }
-        indexReceiver(x, wish, false);
-        for (int a : inFrom.remove(listingId)) {
-            outTo.get(a).remove(listingId);
+        paused.put(listingId, new Paused(detach(listingId), wish));
+    }
+
+    /** Brings a paused listing back unchanged, as fresh, so the next search looks at it again. */
+    public void resume(int listingId) {
+        Paused p = paused.remove(listingId);
+        if (p == null) {
+            throw new IllegalArgumentException("Listing " + listingId + " is not paused");
         }
-        inLevel.remove(listingId);
-        fresh.remove(listingId);
-        freshEdges.remove(listingId);
-        for (int b : outTo.remove(listingId)) {
-            Set<Integer> before = new HashSet<>();
-            for (int a : inFrom.get(b)) {
-                before.add(a);
-            }
-            setIncoming(b, index.incoming(index.offer(b), wishes.get(b), limit));
-            for (int a : inFrom.get(b)) {
-                if (!before.contains(a)) {
-                    freshEdges.computeIfAbsent(b, r -> new LinkedHashSet<>()).add(a);
-                }
-            }
-        }
+        add(p.offer(), p.wish());
+    }
+
+    public boolean isPaused(int listingId) {
+        return paused.containsKey(listingId);
     }
 
     public void markFresh(int listingId) {
@@ -198,6 +202,39 @@ public final class MarketState {
             e += f.length;
         }
         return e;
+    }
+
+    private Offer detach(int listingId) {
+        Offer x = index.remove(listingId);
+        if (x == null) {
+            throw new IllegalArgumentException("Unknown listing " + listingId);
+        }
+        Wish wish = wishes.remove(listingId);
+        List<Integer> siblings = listingsOfOwner.get(x.ownerId());
+        siblings.remove(Integer.valueOf(listingId));
+        if (siblings.isEmpty()) {
+            listingsOfOwner.remove(x.ownerId());
+        }
+        indexReceiver(x, wish, false);
+        for (int a : inFrom.remove(listingId)) {
+            outTo.get(a).remove(listingId);
+        }
+        inLevel.remove(listingId);
+        fresh.remove(listingId);
+        freshEdges.remove(listingId);
+        for (int b : outTo.remove(listingId)) {
+            Set<Integer> before = new HashSet<>();
+            for (int a : inFrom.get(b)) {
+                before.add(a);
+            }
+            setIncoming(b, index.incoming(index.offer(b), wishes.get(b), limit));
+            for (int a : inFrom.get(b)) {
+                if (!before.contains(a)) {
+                    freshEdges.computeIfAbsent(b, r -> new LinkedHashSet<>()).add(a);
+                }
+            }
+        }
+        return x;
     }
 
     private void offerTo(Offer x, int b) {

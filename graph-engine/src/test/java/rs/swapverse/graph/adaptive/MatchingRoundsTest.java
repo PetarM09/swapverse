@@ -53,4 +53,40 @@ class MatchingRoundsTest {
         assertFalse(market.contains(2));
         assertTrue(rounds.openProposals().isEmpty());
     }
+
+    @Test
+    @DisplayName("When a proposal expires, those who did not answer are paused and come back after resuming")
+    void expiredProposalPausesSilentListings() {
+        add(1, 10, 11);
+        add(2, 11, 12);
+        add(3, 12, 10);
+        Proposal p = rounds.run(Budget.unlimited()).proposals().getFirst();
+        rounds.accept(1);
+
+        assertEquals(Set.of(2, 3), Set.copyOf(rounds.expire(p.id())));
+
+        assertTrue(rounds.isFree(1));
+        assertTrue(market.isPaused(2));
+        assertTrue(market.isPaused(3));
+        assertTrue(rounds.openProposals().isEmpty());
+        assertEquals(0, rounds.run(Budget.unlimited()).proposals().size());
+
+        rounds.resume(2);
+        rounds.resume(3);
+        assertEquals(1, rounds.run(Budget.unlimited()).proposals().size());
+    }
+
+    @Test
+    @DisplayName("Pausing a listing in a proposal drops the proposal and releases the others")
+    void pausingDropsProposal() {
+        add(1, 10, 11);
+        add(2, 11, 10);
+        rounds.run(Budget.unlimited());
+
+        rounds.pause(2);
+
+        assertTrue(rounds.openProposals().isEmpty());
+        assertTrue(rounds.isFree(1));
+        assertFalse(market.contains(2));
+    }
 }

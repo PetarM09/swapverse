@@ -24,6 +24,7 @@ import rs.swapverse.graph.weight.MarketState;
  * If everyone accepts, the exchange happens. If someone declines, it expires or a listing is
  * withdrawn, the other listings are released and become fresh for the next round. The other
  * listings of the owners in a proposal also become fresh, so a cycle left out now is found again.
+ * When a proposal expires, those who did not answer are paused until they come back.
  */
 public final class MatchingRounds {
     private static final PackingSolver GREEDY = new GreedySolver();
@@ -109,6 +110,41 @@ public final class MatchingRounds {
         Proposal p = proposalOf(listingId);
         close(p);
         p.cycle().vertices().forEach(market::markFresh);
+    }
+
+    /**
+     * The deadline passed: the proposal is dropped, those who accepted are released and the listings
+     * of those who did not answer are paused. Returns the paused listings.
+     */
+    public List<Integer> expire(int proposalId) {
+        Proposal p = open.get(proposalId);
+        if (p == null) {
+            throw new IllegalArgumentException("Proposal " + proposalId + " is not open");
+        }
+        Set<Integer> accepted = acceptedBy.get(proposalId);
+        close(p);
+        List<Integer> silent = new ArrayList<>();
+        for (int v : p.cycle().vertices()) {
+            if (accepted.contains(v)) {
+                market.markFresh(v);
+            } else {
+                market.pause(v);
+                silent.add(v);
+            }
+        }
+        return List.copyOf(silent);
+    }
+
+    /** Pauses a listing; if it is in a proposal, the proposal is dropped as if declined. */
+    public void pause(int listingId) {
+        if (proposalOfListing.containsKey(listingId)) {
+            decline(listingId);
+        }
+        market.pause(listingId);
+    }
+
+    public void resume(int listingId) {
+        market.resume(listingId);
     }
 
     public void withdraw(int listingId) {
