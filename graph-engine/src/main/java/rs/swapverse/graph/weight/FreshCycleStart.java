@@ -30,8 +30,8 @@ final class FreshCycleStart {
     private final int s;
     private final Set<Integer> closingFrom;
     private final IntPredicate free;
-    private final Map<Integer, Integer> distanceBack = new HashMap<>();
-    private final Map<Integer, Integer> intoStart = new HashMap<>();
+    private Map<Integer, Integer> distanceBack = new HashMap<>();
+    private Map<Integer, Integer> intoStart = new HashMap<>();
     private final PriorityQueue<Found> best = new PriorityQueue<>(WORST_FIRST);
     private final int[] path;
     private final Set<Integer> owners = new HashSet<>();
@@ -60,8 +60,10 @@ final class FreshCycleStart {
         path[0] = s;
         owners.add(market.offer(s).ownerId());
         complete = extend(1, 0);
-        distanceBack.clear(); // only the best cycles are kept until the merge
-        intoStart.clear();
+        // only the best cycles are kept until the merge; clear() would keep the grown tables, which
+        // adds up to gigabytes when many listings are fresh at once
+        distanceBack = Map.of();
+        intoStart = Map.of();
     }
 
     List<Found> best() {
