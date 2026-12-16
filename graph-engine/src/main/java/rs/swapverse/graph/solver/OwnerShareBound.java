@@ -6,22 +6,13 @@ import java.util.Map;
 import rs.swapverse.graph.Cycle;
 
 /**
- * Upper bound on the optimal packing value that accounts for owner conflicts.
- *
- * <p>Split each cycle's weight equally among its owners: share(c) = W(c) / |c|. In any feasible
- * packing every owner is in at most one chosen cycle, so the packing value equals the sum, over
- * owners that trade, of the share of their cycle, which is at most that owner's largest share over
- * all candidates. Hence
- *
- * <pre>  OPT ≤ Σ_owners max_{c ∋ owner} W(c) / |c|.</pre>
- *
- * <p>It is never weaker than the sum of all weights (each cycle contributes at most |c| shares of
- * W(c)/|c|). It is computed exactly with integers: shares are scaled by L = lcm(lengths).
+ * Upper bound that takes conflicts into account: the weight of each cycle is split equally among
+ * its owners, and each owner can count only its best share, because it can be in one cycle at most.
+ * Shares are scaled by the lcm of the lengths, so everything stays in integers.
  */
 public final class OwnerShareBound {
     private OwnerShareBound() {}
 
-    /** Floor of the owner-share bound over {@code cycles}. */
     public static long of(List<Cycle> cycles) {
         long scale = scale(cycles);
         Map<Integer, Long> best = new HashMap<>();
@@ -38,7 +29,6 @@ public final class OwnerShareBound {
         return sum / scale;
     }
 
-    /** Least common multiple of the cycle lengths (1 for no cycles). */
     static long scale(List<Cycle> cycles) {
         long l = 1;
         for (int len : cycles.stream().map(Cycle::length).distinct().toList()) {

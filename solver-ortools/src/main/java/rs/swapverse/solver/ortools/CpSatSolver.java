@@ -9,8 +9,10 @@ import com.google.ortools.sat.LinearExpr;
 import com.google.ortools.sat.Literal;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import rs.swapverse.graph.Cycle;
 import rs.swapverse.graph.solver.Budget;
@@ -18,21 +20,9 @@ import rs.swapverse.graph.solver.PackingSolver;
 import rs.swapverse.graph.solver.Solution;
 
 /**
- * Reference exact solver: the cycle formulation (Abraham, Blum, Sandholm 2007) solved with Google
- * OR-Tools CP-SAT.
- *
- * <pre>
- *   max  Σ_c W(c) · x_c
- *   s.t. Σ_{c ∋ u} x_c ≤ 1   for every owner u   (AtMostOne)
- *        x_c ∈ {0, 1}
- * </pre>
- *
- * <p>CP-SAT combines SAT search with LP relaxations; for this formulation the LP bound is strong, so
- * instances far beyond the reach of plain Branch and Bound are solved to proven optimality. On
- * timeout it returns the best solution and CP-SAT's proven objective bound, so the gap is known.
- *
- * <p>With one worker and a fixed seed the search is deterministic (default, for reproducible
- * experiments); more workers are faster but may return a different optimal solution.
+ * Exact solver with OR-Tools CP-SAT: one yes/no variable per cycle, each owner in at most one chosen
+ * cycle, and the total weight is maximized. On timeout it returns the best solution with CP-SAT's
+ * bound, so the gap is known. With one worker the result is always the same.
  */
 public final class CpSatSolver implements PackingSolver {
     private final int workers;
@@ -56,7 +46,18 @@ public final class CpSatSolver implements PackingSolver {
 
     @Override
     public Solution solve(List<Cycle> candidates, Budget budget) {
+        return solve(candidates, budget, List.of());
+    }
+
+    /** Starts the search from {@code hint}, a known valid solution. */
+    public Solution solve(List<Cycle> candidates, Budget budget, List<Cycle> hint) {
+        return solve(candidates, budget, hint, Long.MAX_VALUE);
+    }
+
+    /** Stops as soon as a solution worth at least {@code target} is found. */
+    public Solution solve(List<Cycle> candidates, Budget budget, List<Cycle> hint, long target) {
         long start = System.nanoTime();
+        Set<Cycle> hinted = new HashSet<>(hint);
         CpModel model = new CpModel();
         BoolVar[] x = new BoolVar[candidates.size()];
         long[] weights = new long[candidates.size()];
@@ -75,13 +76,20 @@ public final class CpSatSolver implements PackingSolver {
             }
         }
         model.maximize(LinearExpr.weightedSum(x, weights));
+        if (!hinted.isEmpty()) {
+            for (int i = 0; i < x.length; i++) {
+                model.addHint(x[i], hinted.contains(candidates.get(i)));
+            }
+        }
 
         CpSolver solver = new CpSolver();
         solver.getParameters()
                 .setMaxTimeInSeconds(Math.min(budget.timeLimit().toMillis() / 1000.0, 1e9))
                 .setNumWorkers(workers)
                 .setRandomSeed(42);
-        CpSolverStatus status = solver.solve(model);
+        CpSolverStatus status = target == Long.MAX_VALUE
+                ? solver.solve(model)
+                : solver.solve(model, new StopAtTarget(target));
 
         List<Cycle> chosen = new ArrayList<>();
         long value = 0;

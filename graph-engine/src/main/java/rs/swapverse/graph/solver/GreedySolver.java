@@ -10,14 +10,10 @@ import java.util.Set;
 import rs.swapverse.graph.Cycle;
 
 /**
- * Baseline A2: take cycles by decreasing weight while they do not conflict with already chosen ones.
- *
- * <p>O(m log m + Σ|c|). No optimality guarantee: a cycle of length ≤ K can block up to K better
- * cycles, so greedy is only a 1/K approximation in the worst case. The reported upper bound is the
- * owner-share bound of {@link OwnerShareBound}, so the gap to the optimum is always visible.
+ * Takes cycles from the heaviest down, skipping any that shares an owner with one already taken.
+ * Fast, but without a guarantee: one cycle can block up to K better ones.
  */
 public final class GreedySolver implements PackingSolver {
-    /** Deterministic order: weight descending, then canonical key. */
     static final Comparator<Cycle> ORDER =
             Comparator.comparingLong(Cycle::weight).reversed().thenComparing(Cycle::canonicalKey);
 

@@ -11,13 +11,9 @@ import java.util.TreeMap;
 import rs.swapverse.graph.Cycle;
 
 /**
- * Index over a list of candidate cycles: owner → cycles containing that owner, and the conflict
- * graph whose vertices are cycles and whose edges join cycles sharing an owner.
- *
- * <p>Cycles are referred to by their position in the candidate list. The connected components of
- * the conflict graph are independent subproblems: the optimum of the whole problem is the sum of the
- * optima of the components, because the objective is additive and constraints never cross
- * components. Solvers use this to split exponential work into small pieces.
+ * For a list of cycles: which cycles each owner is in, and which cycles conflict (share an owner).
+ * Groups of cycles that never conflict with each other can be solved separately, which is what
+ * the solvers use it for.
  */
 public final class ConflictIndex {
     private final List<Cycle> cycles;
@@ -36,7 +32,6 @@ public final class ConflictIndex {
         return cycles;
     }
 
-    /** Positions of cycles that contain {@code owner} (empty if none). */
     public List<Integer> cyclesOfOwner(int owner) {
         return byOwner.getOrDefault(owner, List.of());
     }
@@ -45,7 +40,6 @@ public final class ConflictIndex {
         return byOwner.keySet();
     }
 
-    /** Positions of cycles that share at least one owner with cycle {@code i} ({@code i} excluded). */
     public BitSet conflictsOf(int i) {
         BitSet result = new BitSet(cycles.size());
         for (int owner : cycles.get(i).owners()) {
@@ -57,10 +51,7 @@ public final class ConflictIndex {
         return result;
     }
 
-    /**
-     * Connected components of the conflict graph, each as a list of cycle positions in ascending
-     * order; components are ordered by their smallest position. Union–find over owners: O(Σ|c|·α).
-     */
+    /** Groups of cycle positions that are connected by conflicts (union-find over owners). */
     public List<List<Integer>> components() {
         int[] parent = new int[cycles.size()];
         for (int i = 0; i < parent.length; i++) {
@@ -78,12 +69,10 @@ public final class ConflictIndex {
         return List.copyOf(groups.values());
     }
 
-    /** Sub-list of candidates for the given positions, in that order. */
     public List<Cycle> select(List<Integer> positions) {
         return positions.stream().map(cycles::get).toList();
     }
 
-    /** Groups candidates by component. Convenience for solvers. */
     public static List<List<Cycle>> split(List<Cycle> candidates) {
         ConflictIndex index = new ConflictIndex(candidates);
         return index.components().stream().map(index::select).toList();
@@ -105,7 +94,6 @@ public final class ConflictIndex {
         }
     }
 
-    /** Owner → number of candidate cycles containing it; useful in experiments. */
     public Map<Integer, Integer> ownerDegrees() {
         Map<Integer, Integer> result = new HashMap<>();
         byOwner.forEach((o, l) -> result.put(o, l.size()));
