@@ -4,7 +4,7 @@
 **Izvor istine:** PostgreSQL. Neo4j je opcioni izvedeni read model za istraživanje, ne druga autoritativna baza.
 
 ## Granice modela
-- Korisnik može imati više oglasa. Svaki ciklus sadrži najviše jedan predmet po korisniku, a jedna runda optimizacije bira cikluse disjunktne po korisnicima. U MVP-u korisnik može imati najviše jednu aktivnu rezervaciju.
+- Korisnik može imati više oglasa. Svaki ciklus sadrži najviše jedan predmet po korisniku, a jedna runda optimizacije bira cikluse disjunktne po korisnicima. Korisnik može istovremeno biti u više otvorenih predloga, po jedan za svaki svoj oglas, pa može imati i više aktivnih rezervacija (jednu po oglasu). Oglas čiji vlasnik nije odgovorio na predlog u roku prelazi u status PAUSED dok ga vlasnik ne vrati.
 - Čvorovi algoritamskog grafa su konkretni oglasi (sa vlasnikom), ne nužno korisnici. Grana `u → v` znači da vlasnik oglasa `v` želi predmet `u`. Oglas `v` je predmet koji taj vlasnik nudi u zamenu.
 - Vrednosti su u parama (RSD); neto doplata > 0 označava plaćanje, < 0 primanje. Nema stvarnog escrow-a, procesiranja uplata ni integracije kurira.
 - Oglas, preferencije i ponude razmene imaju verzije. Snapshot zamrzava tačno određene verzije. U istraživačkom prototipu snapshot je potpun; delte/retencija su naredno unapređenje.
@@ -48,7 +48,7 @@ erDiagram
     APP_USER o|--o{ AUDIT_EVENT : actor
 ```
 
-Outbox događaj je generički zapis sa identifikatorom agregata, bez polimorfnog FK. `audit_event` ima isti obrazac. Izvor kompletnih kolona, PK, FK, CHECK i indeksa je `db/migrations/V001__initial_schema.sql`.
+Outbox događaj je generički zapis sa identifikatorom agregata, bez polimorfnog FK. `audit_event` ima isti obrazac. Izvor kompletnih kolona, PK, FK, CHECK i indeksa su migracije u `db/migrations/` (`V001__initial_schema.sql` i naredne).
 
 ## Rečnik podataka
 | Tabela | Odgovornost / ključ |
@@ -80,7 +80,7 @@ Outbox događaj je generički zapis sa identifikatorom agregata, bez polimorfnog
 | outbox_event | Događaj za eventualnu sinhronizaciju i ponovni pokušaj; id |
 
 ## Integritet: baza naspram aplikativne logike
-**Baza**: referencijalni integritet, vlasništvo nad oglasom, ista verzija razmene u transferima, jedinstven pošiljalac i primalac, jedinstven vlasnik u kandidatu, validan status i opseg ocena, jedinstvena aktivna rezervacija oglasa i korisnika (partial unique indexes).
+**Baza**: referencijalni integritet, vlasništvo nad oglasom, ista verzija razmene u transferima, jedinstven pošiljalac i primalac, jedinstven vlasnik u kandidatu, validan status i opseg ocena, jedinstvena aktivna rezervacija oglasa (partial unique index).
 
 **Servis / transakcija, još nije implementirano**:
 1. Zaključati oglase i razmenu redosledom ID; proveriti verziju, vlasništvo, status i rok; kreirati sve rezervacije atomarno. Istek rezervacije mora se eksplicitno upisati, ne oslanjati se samo na sat.
@@ -93,6 +93,6 @@ Outbox događaj je generički zapis sa identifikatorom agregata, bez polimorfnog
 8. Neo4j projekcija je eventualno konzistentna. Pre rezervacije obavezno ponovo proveriti autoritativne podatke u PostgreSQL-u. Događaji idempotentni, uz redosled i verziju agregata.
 
 ## Predlog razvoja
-Migracija V001 je početna šema, nije produkcijski verifikovana. Sledeće: izvršiti je na PostgreSQL 17, dodati testove FK/unique/konkurentnih rezervacija, usaglasiti SRS i uvesti Flyway kroz Spring Boot. V002 i dalje za izmene; ne prepravljati već primenjene migracije. Podaci o eksperimentima mogu imati posebnu politiku retencije.
+Migracija V001 je početna šema, nije produkcijski verifikovana. Sledeće: izvršiti je na PostgreSQL 17, dodati testove FK/unique/konkurentnih rezervacija, usaglasiti SRS i uvesti Flyway kroz Spring Boot. V002 dodaje status PAUSED, ukida ograničenje na jednu aktivnu rezervaciju po korisniku i dozvoljava da id razmene dodeli motor uparivanja. Dalje izmene idu kao nove migracije; ne prepravljati već primenjene. Podaci o eksperimentima mogu imati posebnu politiku retencije.
 
 Grafički pregled svih 25 entiteta i FK referenci: [erd-overview.svg](erd-overview.svg). Strelice pokazuju smer od zavisne tabele ka referenciranoj tabeli; kardinalnosti su u Mermaid modelu, a kompletne kolone i ključevi u SQL-u.
