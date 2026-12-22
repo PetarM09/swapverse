@@ -19,6 +19,8 @@ import java.util.Set;
  * new cycle has to go through one of them, so a round searches only from there.
  *
  * A paused listing is off the market, with no edges, but is kept so that it can come back unchanged.
+ * An offer that an owner turned down is not offered to that listing again, unless it leaves the
+ * market and is added anew, e.g. because it was changed.
  */
 public final class MarketState {
     /** Receivers are indexed by how far they are willing to go (in km). */
@@ -40,6 +42,8 @@ public final class MarketState {
     // receiver -> offers that newly became one of its best
     private final Map<Integer, Set<Integer>> freshEdges = new LinkedHashMap<>();
     private final Map<Integer, Paused> paused = new HashMap<>();
+    // offer -> receivers, paused ones too, that turned it down
+    private final Map<Integer, Set<Integer>> declinedBy = new HashMap<>();
 
     private record Paused(Offer offer, Wish wish) {}
 
@@ -69,6 +73,7 @@ public final class MarketState {
             state.wishes.put(o.listingId(), wish);
             state.listingsOfOwner.computeIfAbsent(o.ownerId(), x -> new ArrayList<>()).add(o.listingId());
             state.indexReceiver(o, wish, true);
+            wish.declined().forEach(a -> update(state.declinedBy, a, o.listingId(), true));
             state.outTo.put(o.listingId(), new HashSet<>());
         }
         List<List<Incoming>> incoming = offers.parallelStream()
@@ -88,6 +93,7 @@ public final class MarketState {
         wishes.put(x.listingId(), wish);
         listingsOfOwner.computeIfAbsent(x.ownerId(), o -> new ArrayList<>()).add(x.listingId());
         indexReceiver(x, wish, true);
+        wish.declined().forEach(a -> update(declinedBy, a, x.listingId(), true));
         outTo.put(x.listingId(), new HashSet<>());
         setIncoming(x.listingId(), index.incoming(x, wish, limit));
         fresh.add(x.listingId());
@@ -100,8 +106,31 @@ public final class MarketState {
 
     /** Removes a listing, paused or not; receivers that had it as an offer get a replacement. */
     public void remove(int listingId) {
-        if (paused.remove(listingId) == null) {
+        Paused p = paused.remove(listingId);
+        Wish wish = p != null ? p.wish() : wishes.get(listingId);
+        if (p == null) {
             detach(listingId);
+        }
+        wish.declined().forEach(a -> update(declinedBy, a, listingId, false));
+        Set<Integer> receivers = declinedBy.remove(listingId);
+        if (receivers != null) {
+            for (int b : receivers) {
+                wishes.computeIfPresent(b, (id, w) -> w.withoutDeclined(listingId));
+                paused.computeIfPresent(b, (id, q) -> new Paused(q.offer(), q.wish().withoutDeclined(listingId)));
+            }
+        }
+    }
+
+    /** The owner of {@code receiver} turned {@code offer} down; the next best offer takes its place. */
+    public void decline(int offer, int receiver) {
+        if (!wishes.containsKey(offer) || !wishes.containsKey(receiver)) {
+            throw new IllegalArgumentException("Listing " + offer + " or " + receiver + " is not on the market");
+        }
+        boolean offered = level(offer, receiver) > 0;
+        wishes.computeIfPresent(receiver, (id, w) -> w.withDeclined(offer));
+        update(declinedBy, offer, receiver, true);
+        if (offered) {
+            refill(receiver);
         }
     }
 
@@ -227,19 +256,22 @@ public final class MarketState {
         inLevel.remove(listingId);
         fresh.remove(listingId);
         freshEdges.remove(listingId);
-        for (int b : outTo.remove(listingId)) {
-            Set<Integer> before = new HashSet<>();
-            for (int a : inFrom.get(b)) {
-                before.add(a);
-            }
-            setIncoming(b, index.incoming(index.offer(b), wishes.get(b), limit));
-            for (int a : inFrom.get(b)) {
-                if (!before.contains(a)) {
-                    freshEdges.computeIfAbsent(b, r -> new LinkedHashSet<>()).add(a);
-                }
+        outTo.remove(listingId).forEach(this::refill);
+        return x;
+    }
+
+    /** Looks up the best offers of {@code b} again; those it did not have before are fresh edges. */
+    private void refill(int b) {
+        Set<Integer> before = new HashSet<>();
+        for (int a : inFrom.get(b)) {
+            before.add(a);
+        }
+        setIncoming(b, index.incoming(index.offer(b), wishes.get(b), limit));
+        for (int a : inFrom.get(b)) {
+            if (!before.contains(a)) {
+                freshEdges.computeIfAbsent(b, r -> new LinkedHashSet<>()).add(a);
             }
         }
-        return x;
     }
 
     private void offerTo(Offer x, int b) {

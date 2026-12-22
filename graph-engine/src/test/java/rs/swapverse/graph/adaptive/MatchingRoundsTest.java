@@ -34,18 +34,28 @@ class MatchingRoundsTest {
     }
 
     @Test
-    @DisplayName("A declined proposal releases its listings and the next round proposes them again")
-    void declinedProposalComesBack() {
+    @DisplayName("A declined offer is not proposed again, but both sides are proposed with others")
+    void declinedOfferIsNotRepeated() {
         add(1, 10, 11);
         add(2, 11, 10);
         assertEquals(1, rounds.run(Budget.unlimited()).proposals().size());
         assertFalse(rounds.isFree(1));
-        assertEquals(0, rounds.run(Budget.unlimited()).proposals().size());
 
         rounds.decline(2);
 
         assertTrue(rounds.isFree(1));
-        assertEquals(1, rounds.run(Budget.unlimited()).proposals().size());
+        assertEquals(0, rounds.run(Budget.unlimited()).proposals().size());
+
+        add(3, 10, 11);
+        assertEquals(Set.of(2, 3), listingsOfNextProposal());
+        add(4, 11, 10);
+        assertEquals(Set.of(1, 4), listingsOfNextProposal());
+    }
+
+    private Set<Integer> listingsOfNextProposal() {
+        List<Proposal> next = rounds.run(Budget.unlimited()).proposals();
+        assertEquals(1, next.size());
+        return Set.copyOf(next.getFirst().cycle().vertices());
     }
 
     @Test

@@ -59,6 +59,29 @@ class MarketStateTest {
         assertSameEdges(rebuilt(all), market);
     }
 
+    @Test
+    @DisplayName("A declined offer gives way to the next best one until it is added to the market anew")
+    void declinedOfferStaysAwayUntilChanged() {
+        MarketState market = new MarketState(Map.of(10, 1), 2);
+        List.of(bike(1, 50_000), bike(2, 50_500), bike(3, 54_000), bike(4, 58_000))
+                .forEach(o -> market.add(o, WANTS_BIKE));
+        assertArrayEquals(new int[] {2, 3}, market.incoming(1));
+
+        market.drainFresh();
+        market.decline(2, 1);
+        assertArrayEquals(new int[] {3, 4}, market.incoming(1));
+        assertEquals(Map.of(1, Set.of(4)), market.drainFresh().edges());
+        assertTrue(market.outgoing(2).contains(3));
+
+        market.pause(2);
+        market.resume(2);
+        assertArrayEquals(new int[] {3, 4}, market.incoming(1));
+
+        market.remove(2);
+        market.add(bike(2, 50_200), WANTS_BIKE);
+        assertArrayEquals(new int[] {2, 3}, market.incoming(1));
+    }
+
     private static MarketState rebuilt(List<Offer> offers) {
         Map<Integer, Wish> wishes = new HashMap<>();
         offers.forEach(o -> wishes.put(o.listingId(), WANTS_BIKE));

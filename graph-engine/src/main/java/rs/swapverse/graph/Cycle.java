@@ -44,6 +44,15 @@ public record Cycle(List<Integer> vertices, Set<Integer> owners, long weight) {
         return !Collections.disjoint(owners, other.owners);
     }
 
+    /** The listing that the owner of {@code listing} gets in this exchange. */
+    public int receivedFor(int listing) {
+        int at = vertices.indexOf(listing);
+        if (at < 0) {
+            throw new IllegalArgumentException("Listing " + listing + " is not in the cycle");
+        }
+        return vertices.get((at + vertices.size() - 1) % vertices.size());
+    }
+
     public int length() {
         return vertices.size();
     }
