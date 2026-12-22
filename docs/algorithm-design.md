@@ -47,6 +47,7 @@ Tvrda pravila odlučuju da li grana postoji. Meka pravila određuju samo nivo po
 3. Stanje je najviše jedan stepen lošije od traženog. Stepeni su `NEW`, `LIKE_NEW`, `GOOD`, `USED`, `DAMAGED`.
 4. Doplata $value(a)-value(b)$ nije veća od najveće doplate primaoca.
 5. Udaljenost je u granicama primaoca, osim kad oba oglasa idu kurirom.
+6. Primalac taj predmet nije već odbio za ovaj oglas. Odbijanje važi dok ponuđeni oglas ne napusti tržište; ako se vrati izmenjen, ponovo se nudi.
 
 **Nivo poklapanja:**
 
@@ -77,7 +78,7 @@ flowchart TD
   D --> E[Pakovanje: CP-SAT ili Greedy]
   E --> F[Predlozi, oglasi se zaključavaju, rok 24 h]
   F -- svi prihvate --> G[Razmena, oglasi izlaze sa tržišta]
-  F -- odbijanje ili povlačenje --> H[Ostali oglasi su slobodni i sveži]
+  F -- odbijanje ili povlačenje --> H[Ostali oglasi su slobodni i sveži, odbijeni predmet se tom oglasu više ne nudi]
   F -- istek roka --> I[Oglasi onih koji ćute se pauziraju]
   H --> A
   I --> A
@@ -130,6 +131,7 @@ Ako je rešenje posle koraka 2 dovoljno blizu LP granice, vraća se odmah.
 | Veliki grad se ne deli na fiksne grupe | podela je na retkom tržištu gubila do 13,8% razmena |
 | Rok za odgovor je 24 h, podsetnik posle 8 h i 2 h pre isteka | neaktivni korisnici ne smeju da drže tuđe razmene |
 | Ko ne odgovori, oglas mu se pauzira | isto |
+| Odbijen predmet se istom oglasu više ne nudi | inače bi osoba odmah dobila razmenu koju je upravo odbila |
 | Baza je izvor istine, grane su samo u memoriji | grane se menjaju stalno, a posle pada se ponovo izračunaju |
 | Predlozi se upisuju pre slanja obaveštenja | korisnik ne sme da dobije predlog koji ne postoji u bazi |
 | Rokovi su apsolutna vremena i produžavaju se za vreme pada | pad servisa ne sme da pojede nečiji rok |
@@ -147,6 +149,8 @@ Nijedna provera nije našla grešku.
 | `CompatibilityIndex` naspram poređenja svih parova | 102.711 provera |
 | `MarketState` naspram ponovne izgradnje | 63.984 provere |
 | Sveža pretraga naspram potpune | 44.027 novih ciklusa, nijedan propušten |
+| Odbijene ponude naspram poređenja svih parova | 599.294 provere |
+| Ponavljanje odbijene ponude u motoru | 1.712 odbijanja, nijedno ponavljanje |
 | Rešavači naspram iscrpne pretrage | slučajne instance |
 | Nabrajanje naspram Johnsonovog algoritma | slučajni grafovi |
 
@@ -174,7 +178,7 @@ Izgradnja tržišta od 500.000 oglasa trajala je 16,3 s, a od 171.079 oko 4,3 s.
 - Urađeno je sa jednim seed-om.
 - p99 do predloga računa se po predlogu, pa runda sa 50 predloga ulazi 50 puta.
 - Tržište se tokom simulacije smanjilo na 112–118 hiljada, jer dolasci nisu nadoknađivali razmene.
-- Odbijena razmena je mogla ponovo da se predloži istim ljudima (odeljak 9), pa je broj razmena verovatno previsok.
+- Mereno je pre nego što je motor počeo da pamti odbijene ponude. Ista razmena je mogla ponovo da se predloži istim ljudima, pa je broj razmena verovatno previsok. Merenje treba ponoviti.
 
 ## 8. Problemi i rešenja
 
@@ -189,13 +193,12 @@ Izgradnja tržišta od 500.000 oglasa trajala je 16,3 s, a od 171.079 oko 4,3 s.
 
 ## 9. Otvoreno
 
-1. **Odbijena ponuda se ne pamti.** Posle odbijanja svi oglasi postaju sveži, pa motor može odmah da predloži istu razmenu istoj osobi. Rešiti pre povezivanja sa backendom.
-2. **Poređenje metoda:** A1 direktna razmena u paru, A2 Greedy nad celim tržištem, A3 tačno rešenje celog tržišta, A4 `LiveEngine`. Isti ulazi, ograničenja i cilj, više seed-ova. Mere: broj ljudi, zbir nivoa, gap prema LP granici, vreme, memorija i broj predloga po uspešnoj razmeni. Za velika tržišta navesti vremensko ograničenje i najbolju poznatu granicu, a heuristiku ne zvati optimumom. Hipoteza je da A4 gubi malo kvaliteta, a odgovara mnogo brže; još nije dokazana.
-3. **Prozor $W$:** izmeriti 0, 30 s, 2 min i 10 min. Podrazumevano je 30 s.
-4. **Granice regiona u noćnom koraku:** kad je jedan grad veštački podeljen na dva regiona, nacionalni korak je vratio samo 19 od 27 razmena.
-5. **Vreme Tarjana i rast broja ciklusa** po gustini i $K$: grafici još nisu napravljeni.
-6. **Saglasnosti i stabilnost (SW-20):** motor zna samo za prihvatanje i odbijanje tačno određene razmene (`EXACT`). Unapred data saglasnost za opseg alternativa (`ENVELOPE`) i kazna za menjanje već prihvaćenih uslova nisu urađene.
-7. **Pravednost:** mali bonus oglasima koji dugo čekaju. Menja funkciju cilja, pa je samo ideja.
+1. **Poređenje metoda:** A1 direktna razmena u paru, A2 Greedy nad celim tržištem, A3 tačno rešenje celog tržišta, A4 `LiveEngine`. Isti ulazi, ograničenja i cilj, više seed-ova. Mere: broj ljudi, zbir nivoa, gap prema LP granici, vreme, memorija i broj predloga po uspešnoj razmeni. Za velika tržišta navesti vremensko ograničenje i najbolju poznatu granicu, a heuristiku ne zvati optimumom. Hipoteza je da A4 gubi malo kvaliteta, a odgovara mnogo brže; još nije dokazana.
+2. **Prozor $W$:** izmeriti 0, 30 s, 2 min i 10 min. Podrazumevano je 30 s.
+3. **Granice regiona u noćnom koraku:** kad je jedan grad veštački podeljen na dva regiona, nacionalni korak je vratio samo 19 od 27 razmena.
+4. **Vreme Tarjana i rast broja ciklusa** po gustini i $K$: grafici još nisu napravljeni.
+5. **Saglasnosti i stabilnost (SW-20):** motor zna samo za prihvatanje i odbijanje tačno određene razmene (`EXACT`). Unapred data saglasnost za opseg alternativa (`ENVELOPE`) i kazna za menjanje već prihvaćenih uslova nisu urađene.
+6. **Pravednost:** mali bonus oglasima koji dugo čekaju. Menja funkciju cilja, pa je samo ideja.
 
 ## Literatura
 - R. Tarjan, Depth-First Search and Linear Graph Algorithms (1972), DOI 10.1137/0201010.

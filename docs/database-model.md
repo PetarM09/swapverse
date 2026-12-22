@@ -106,7 +106,7 @@ Motor uparivanja (`graph.weight`) je napredovao posle V001. Pre povezivanja treb
 | `Wish.favourites` | — | tabela omiljenih oglasa |
 | jedno `Wish.minCondition` po oglasu | `preference_rule.min_condition` po kategoriji | izabrati jedno |
 | — | `required_attributes`, `min_receive_minor`, `max_receive_minor` | motor ih ne koristi |
-| — | odbijene ponude | ne pamte se ni u motoru ni u bazi |
+| `Wish.declined` | — | tabela odbijenih ponuda (oglas, odbijeni oglas); briše se kad se odbijeni oglas izmeni |
 
 Tabele `graph_snapshot`, `graph_vertex` i `compatibility_edge` služe eksperimentima. Živo tržište ne upisuje grane u bazu, nego ih pri pokretanju računa iz aktivnih oglasa.
 
