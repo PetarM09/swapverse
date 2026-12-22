@@ -85,7 +85,7 @@ Outbox događaj je generički zapis sa identifikatorom agregata, bez polimorfnog
 **Servis / transakcija, još nije implementirano**:
 1. Zaključati oglase i razmenu redosledom ID; proveriti verziju, vlasništvo, status i rok; kreirati sve rezervacije atomarno. Istek rezervacije mora se eksplicitno upisati, ne oslanjati se samo na sat.
 2. Svaka objavljena verzija ima najmanje dva učesnika; transferi čine tačno jedan jednostavan ciklus; svi učesnici daju i primaju po jedan predmet. Kandidati moraju imati postojeće grane za svaki uzastopni par i zatvaranje ciklusa.
-3. Proveriti `sum(net_cash_minor)=0`, individualne limite i izvedivost doplata za ceo ciklus. Samo lokalna kompatibilnost grane ne garantuje novčanu izvedivost ciklusa.
+3. Proveriti `sum(net_cash_minor)=0` i individualne limite. Motor računa doplatu kao razliku vrednosti primljenog i datog predmeta, pa je zbir po ciklusu uvek nula, a limit svakog učesnika je proveren već na grani. Servis to ipak proverava pre upisa, jer se vrednost oglasa mogla promeniti.
 4. Broj verzije dodeliti pod zaključavanjem roditelja; objavljene verzije i snapshot-ovi se ne menjaju. Dodatno ojačati privilegijama ili trigger-ima. Ispravka objavljene ponude stvara novu verziju.
 5. Saglasnost EXACT važi za konkretnu verziju. ENVELOPE sadrži strukturisani skup prethodno dozvoljenih alternativa (predmet/atributi, stanje, doplata, lokacija i druga eksplicitno ugovorena pravila). Validaciju mora izvršiti serverski kod; prazna saglasnost nije dozvola za promenu. Prebacivanje saglasnosti na novu verziju zahteva dokaz da su svi uslovi očuvani i audit trag. Odbijanje/odustajanje ne sme biti ignorisano.
 6. Kad svi pristanu i rezervacije su aktivne, razmena prelazi u CONFIRMED. Reorganizacija moguća samo pre fizičke primopredaje. COMPLETED tek nakon svih potvrda; fizička primopredaja nije ACID transakcija. Sporovi su izvan MVP-a.
@@ -94,5 +94,22 @@ Outbox događaj je generički zapis sa identifikatorom agregata, bez polimorfnog
 
 ## Predlog razvoja
 Migracija V001 je početna šema, nije produkcijski verifikovana. Sledeće: izvršiti je na PostgreSQL 17, dodati testove FK/unique/konkurentnih rezervacija, usaglasiti SRS i uvesti Flyway kroz Spring Boot. V002 dodaje status PAUSED, ukida ograničenje na jednu aktivnu rezervaciju po korisniku i dozvoljava da id razmene dodeli motor uparivanja. Dalje izmene idu kao nove migracije; ne prepravljati već primenjene. Podaci o eksperimentima mogu imati posebnu politiku retencije.
+
+## Razlike između šeme i motora
+Motor uparivanja (`graph.weight`) je napredovao posle V001. Pre povezivanja treba ih uskladiti novom migracijom:
+
+| Motor | Šema | Šta nedostaje |
+|---|---|---|
+| `Condition.USED` | `FAIR` | isti stepen ima dva imena |
+| `Offer.courier` | — | kolona za slanje kurirom |
+| `Wish.acceptRelated` | — | pristanak na srodne kategorije |
+| `Wish.favourites` | — | tabela omiljenih oglasa |
+| jedno `Wish.minCondition` po oglasu | `preference_rule.min_condition` po kategoriji | izabrati jedno |
+| — | `required_attributes`, `min_receive_minor`, `max_receive_minor` | motor ih ne koristi |
+| — | odbijene ponude | ne pamte se ni u motoru ni u bazi |
+
+Tabele `graph_snapshot`, `graph_vertex` i `compatibility_edge` služe eksperimentima. Živo tržište ne upisuje grane u bazu, nego ih pri pokretanju računa iz aktivnih oglasa.
+
+`compose.yaml` izvršava migracije pri kreiranju volumena. Kad se uvede Flyway, to treba ukloniti, jer bi zatekao već popunjenu bazu bez svoje istorije.
 
 Grafički pregled svih 25 entiteta i FK referenci: [erd-overview.svg](erd-overview.svg). Strelice pokazuju smer od zavisne tabele ka referenciranoj tabeli; kardinalnosti su u Mermaid modelu, a kompletne kolone i ključevi u SQL-u.

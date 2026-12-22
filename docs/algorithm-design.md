@@ -1,55 +1,204 @@
-# Algoritamsko jezgro — inicijalni istraživački dizajn
+# Algoritamsko jezgro
 
-## Problem
-Za snapshot tržišta G=(V,E,w), V su oglasi, funkcija owner(v) mapira oglas na korisnika, E su usmerene kompatibilnosti. Grana a→b znači da vlasnik b prihvata predmet a; težina je nenegativna ocena kompatibilnosti. U implementiranom prototipu težine su celi brojevi (fiksna preciznost), bez stvarnih doplata. U bazi je score u [0,1]; adapter treba da ga skalira, npr. množenjem sa 1 000 000.
+Opis modela, algoritama, donetih odluka i merenja. Prati stanje koda u modulima `graph-engine` i `solver-ortools`.
 
-## Osnovni model
-Za dozvoljene jednostavne cikluse C_K (2 ≤ dužina ≤ K, različiti vlasnici, K inicijalno 4):
+## 1. Formalni model
 
-- x_c ∈ {0,1}: ciklus je izabran ili nije.
-- W(c) = suma težina grana (ili broj učesnika u prvom eksperimentu).
-- max Σ W(c) x_c.
-- Za svakog korisnika u: Σ_{c : u ∈ owners(c)} x_c ≤ 1.
+Tržište je usmereni težinski graf $G=(V,E,w)$.
 
-Ograničenje je po vlasniku, ne samo po čvoru, jer jedan korisnik može objaviti više oglasa. Za fiksno K≥3 problem je u opštem slučaju NP-težak; broj potencijalnih ciklusa i kombinacija može eksplodirati. Za K=2 primenljivo je težinsko uparivanje.
+| Oznaka | Značenje | U kodu |
+|---|---|---|
+| $U$ | skup korisnika (vlasnika) | `ownerId` |
+| $V$ | skup oglasa; svaki oglas je jedan čvor | `Offer`, čvorovi u `Graph` |
+| $owner: V \to U$ | vlasnik oglasa; jedan vlasnik može imati više oglasa | `Graph.owner` |
+| $a \to b \in E$ | vlasnik oglasa $b$ prihvata predmet iz oglasa $a$ | `Edge`, `CompatibilityRules.level` |
+| $w(a,b)$ | težina grane (odeljak 3) | `CompatibilityRules.weight` |
+| $K$ | najveća dužina ciklusa, $K=5$ | parametar pretrage |
+| $D$ | najviše ulaznih grana koje čuva svaki oglas, $D=50$ | `CompatibilityIndex.DEFAULT_LIMIT` |
 
-## Tok algoritma
+Smer grane prati kretanje predmeta: po grani $a \to b$ predmet $a$ ide vlasniku oglasa $b$.
+
+Razmena je jednostavan ciklus dužine od 2 do $K$ u kome su svi vlasnici različiti. Skup svih takvih ciklusa je $C_K$. Svaki učesnik daje jedan svoj predmet i dobija jedan tuđi.
+
+## 2. Problem pakovanja ciklusa (ILP)
+
+Za svaki ciklus $c \in C_K$ uvodi se promenljiva $x_c$, koja je 1 ako je ciklus izabran. Težina ciklusa je zbir težina njegovih grana, $W(c)=\sum_{e \in c} w(e)$.
+
+$$
+\begin{aligned}
+\max \quad & \sum_{c \in C_K} W(c)\, x_c \\
+\text{uz} \quad & \sum_{c \,:\, u \in owners(c)} x_c \le 1 && \forall u \in U \\
+& x_c \in \{0,1\} && \forall c \in C_K
+\end{aligned}
+$$
+
+Ograničenje je po vlasniku, a ne po oglasu. Zato vlasnik u jednoj rundi ulazi u najviše jednu novu razmenu, ali kroz više rundi može biti u više otvorenih predloga, po jedan za svaki svoj oglas.
+
+**Složenost.** Za $K=2$ problem se svodi na težinsko uparivanje. Za fiksno $K \ge 3$ je NP-težak (Abraham, Blum i Sandholm, 2007, za cikluse disjunktne po čvorovima; to je poseban slučaj ovog modela u kome svaki vlasnik ima jedan oglas).
+
+## 3. Kompatibilnost i težina grane
+
+Tvrda pravila odlučuju da li grana postoji. Meka pravila određuju samo nivo poklapanja.
+
+**Tvrda pravila** za granu $a \to b$ (sva moraju da važe):
+
+1. Vlasnici su različiti.
+2. Kategorija predmeta $a$ je među traženima. Srodna kategorija (isti roditelj) prolazi samo ako je primalac to uključio (`acceptRelated`).
+3. Stanje je najviše jedan stepen lošije od traženog. Stepeni su `NEW`, `LIKE_NEW`, `GOOD`, `USED`, `DAMAGED`.
+4. Doplata $value(a)-value(b)$ nije veća od najveće doplate primaoca.
+5. Udaljenost je u granicama primaoca, osim kad oba oglasa idu kurirom.
+
+**Nivo poklapanja:**
+
+| Nivo | Kada |
+|---|---|
+| 3 | stanje je bar kao traženo i vrednosti su u okviru 15%, ili je oglas među omiljenima |
+| 2 | ispunjeno je samo jedno od ta dva |
+| 1 | nije ispunjeno nijedno, ili je kategorija srodna |
+
+**Težina.** $w(a,b)=M+level(a,b)$, gde je $M=2n+1$, a $n$ broj oglasa u delu tržišta koji se rešava.
+
+Cilj je leksikografski: prvo što više ljudi, pa bolje poklapanje. Rešenje sa $P$ ljudi ima $P$ grana i težinu $MP+L$, gde je $P \le L \le 3P$. Najlošije rešenje sa $P+1$ ljudi i dalje je teže od najboljeg sa $P$ ljudi:
+
+$$M(P+1)+(P+1)-(MP+3P)=M+1-2P=2(n+1-P) \ge 2, \quad \text{jer je } P \le n.$$
+
+**Primer.** Za $n=8$ je $M=17$. Tri osobe sa najlošijim poklapanjem daju $3 \cdot 18=54$, a dve sa najboljim $2 \cdot 20=40$.
+
+**Doplate u ciklusu.** Vlasnik oglasa $b$ koji dobija $a$ plaća $value(a)-value(b)$, a prima novac ako je razlika negativna. Zbir po ciklusu je uvek nula, jer se svaka vrednost jednom doda i jednom oduzme. Pravilo 4 na svakoj grani zato garantuje i da su doplate izvodljive za ceo ciklus.
+
+## 4. Tok algoritma
+
 ```mermaid
 flowchart TD
-  A[Snapshot aktivnih oglasa i preferencija] --> B[Izgradnja usmerenog grafa kompatibilnosti]
-  B --> C[Tarjan SCC]
-  C --> D[Ograniceni DFS / referentni Johnson]
-  D --> E[Validacija jedinstvenih vlasnika i uslova]
-  E --> F[Odabir disjunktnih ciklusa]
-  F --> G[Predlozi razmena i verzionisanje]
-  G --> H[Dogovori i rezervacije u PostgreSQL]
-  I[Promena trzista] --> J[Delta grafa i pogođeni ciklusi]
-  J --> K[Adaptivna lokalna optimizacija]
-  K --> G
+  A[Događaj na tržištu] --> B[MarketState: lokalno ažuriranje grana]
+  B --> C{Prošao prozor W od prve sveže izmene?}
+  C -- ne --> A
+  C -- da --> D[FreshCycleSearch: ciklusi kroz sveže oglase i grane]
+  D --> E[Pakovanje: CP-SAT ili Greedy]
+  E --> F[Predlozi, oglasi se zaključavaju, rok 24 h]
+  F -- svi prihvate --> G[Razmena, oglasi izlaze sa tržišta]
+  F -- odbijanje ili povlačenje --> H[Ostali oglasi su slobodni i sveži]
+  F -- istek roka --> I[Oglasi onih koji ćute se pauziraju]
+  H --> A
+  I --> A
+  N[Noćna optimizacija slobodnih oglasa] --> F
 ```
 
-**Implementirano:** model grafa, Tarjan (O(V+E) u apstraktnom algoritmu; konkretna implementacija koristi sortirane kolekcije), ograničeni DFS sa kanonskom rotacijom i jedinstvenim vlasnicima, greedy, egzaktni Branch and Bound za ≤35 kandidata. Branch and Bound koristi zbir preostalih nenegativnih težina kao sigurnu gornju granicu; i dalje eksponencijalna najgora složenost. DFS i Tarjan su rekurzivni: za velike grafove testirati i po potrebi preći na iterativne verzije. Nema tvrdnje o produkcionoj skalabilnosti.
+## 5. Šta je implementirano
 
-**Nije implementirano:** stvarna kompatibilnost atributa i doplata, Johnson kao referentna implementacija, OR-Tools, dinamički graf, indeks kandidata, stabilnost/saglasnosti, Neo4j adapter, eksperimentalni simulator. Ove tačke su istraživački backlog.
+| Deo | Klase | Napomena |
+|---|---|---|
+| Jake komponente | `Tarjan` | iterativno, $O(\lvert V\rvert+\lvert E\rvert)$ |
+| Nabrajanje ciklusa | `BoundedCycleFinder`, `CycleSearch` | DFS do dužine $K$, svaki ciklus se nalazi samo iz najmanjeg oglasa |
+| Heuristika | `GreedySolver` | od najtežeg ciklusa; može da blokira do $K$ boljih |
+| Tačno rešavanje bez biblioteka | `BranchAndBoundSolver` | granica `OwnerShareBound`, posebno za svaku komponentu konflikata |
+| Tačno rešavanje | `CpSatSolver` | OR-Tools CP-SAT |
+| Velika tržišta | `ColumnGenerationSolver`, `PricingSearch` | LP daje gornju granicu, ciklusi se dodaju po potrebi |
+| Pravila i indeks | `CompatibilityRules`, `CompatibilityIndex` | indeks po kategoriji i ćeliji od 50 km, sortiran po vrednosti |
+| Živo tržište | `MarketState`, `FreshCycleSearch` | menjaju se samo grane oko izmenjenog oglasa |
+| Runde i predlozi | `MatchingRounds` | zaključavanje, odgovori, istek, oporavak |
+| Motor | `LiveEngine` | jedan pisac, ulaz su događaji, izlaz su efekti; ne zna za bazu |
+| Noćna optimizacija | `NightlyOptimizer` | prozori preko granica regiona, rezultat nikad nije lošiji od početnog |
+| Raniji adaptivni pristup | `IncrementalEngine`, `CandidatePool` | čuva sve cikluse i ponovo rešava samo dirnute komponente; za manja tržišta |
 
-## Razrada adaptivnog algoritma (glavni doprinos)
-1. Događaj izmene oglasa ili preferencije generiše novu reviziju. Ažurirati ulazne i izlazne grane, invalidirati cikluse sa uklonjenim ili promenjenim uslovima. Prilikom dodavanja grane (a,b), enumerisati jednostavne putanje b→a dužine najviše K−1. Kod više izmena deduplikovati kanonske cikluse.
-2. Održavati indeks `owner → candidate cycles` i `edge → candidate cycles`. Kandidati su u konfliktu ako dele vlasnika. Pratiti komponente konfliktnog grafa i njihove promene (uključujući spajanja/raspade).
-3. Ako je funkcija cilja aditivna, nema dodatnih globalnih ograničenja i prethodne nepogođene komponente imaju optimalna rešenja, ponovno egzaktno rešavanje svih pogođenih komponenti daje globalni optimum. Ako se optimizuje ograničeno susedstvo, garantuje se samo validnost, ne optimum.
-4. Uvesti stroga ograničenja za saglasnosti. Važeća EXACT saglasnost ne sme se automatski preneti na promenjene uslove. ENVELOPE saglasnost se prenosi samo uz proveru svih eksplicitnih ograničenja; korisnik koji odustane isključuje se. Ako reorganizacija nije izvodljiva bez nove saglasnosti, traži se nova potvrda ili se predlog otkazuje.
-5. U okviru dozvoljenog prostora maksimizovati U(M) − λD(M,M_prev). U je korisnost; D broji pogođene ranije prihvaćene individualne uslove ili potrebne ponovne potvrde (preciznu metriku usaglasiti). Stabilnost ne zamenjuje tvrda ograničenja saglasnosti.
-6. Za velike pogođene komponente: greedy, lokalna zamena jednog ciklusa sa dva kompatibilna ili obrnut smer, proširenje susedstva pod vremenskim budžetom; fallback na globalni solver kada lokalno rešenje ne dostigne definisani kvalitet ili promena postane globalna.
-7. Validirati globalnu disjunktnost i verzije; izračunati delta predloga; transakcioni servis primenjuje samo nepromenjene i važeće ulaze.
+Referentna provera nabrajanja je Johnsonov algoritam iz biblioteke JGraphT, samo u testovima.
 
-## Evaluacija
-Porediti A1 direktno uparivanje, A2 greedy, A3 potpunu egzaktno rešenu optimizaciju, A4 lokalnu adaptivnu optimizaciju. Za fer poređenje A3 i A4 koriste identične ulaze, ograničenja i funkciju cilja; za velike instance evidentirati time limit i najbolju poznatu granicu, ne nazivati heuristiku optimumom. Porediti i sa globalnom heuristikom pod istim budžetom.
+### Zašto je lokalna pretraga dovoljna
 
-- Varirati broj oglasa, gustinu grafa, K, događaje dodavanja/brisanja i odustajanja, učestalost promena i raspodelu preferencija. Seed i konfiguracije čuvati.
-- Meriti vreme ažuriranja + pretrage + optimizacije (posebno i ukupno), memoriju, vrednost cilja, relativni gap prema dokazanom optimumu, broj korisnika, broj promena i novih potvrda, validnost.
-- Hipoteza: lokalna reorganizacija može smanjiti računanje i promene bez velikog pada kvaliteta. Originalnost i prednost nisu unapred utvrđene.
+Nov ciklus može da nastane samo ako sadrži nov oglas, oslobođen oglas ili novu granu. `MarketState` pamti tačno to, pa pretraga kreće samo odatle umesto iz celog tržišta. Pretraga po startu ima budžet čvorova; kad ga potroši, rezultat je označen kao nepotpun (`complete`).
 
-## Literatura za dalje izučavanje
+Lokalno rešavanje garantuje ispravnost (ciklusi ne dele vlasnika), ali ne i globalni optimum, jer su raniji predlozi zaključani. Koliko se time gubi meri se u poređenju A1–A4.
+
+### Column generation, koraci
+
+0. Najteži kratki ciklusi pune početni LP. Za $K \le 3$ svi ciklusi se nabroje i reše direktno.
+1. LP relaksacija (GLOP) i traženje ciklusa sa pozitivnim redukovanim troškom. Prvo ide brza heuristika, a tačna pretraga samo kad heuristika ne nađe ništa. Kad ni tačna ne nađe ništa, LP je dokazana gornja granica.
+2. LP diving: fiksiraju se ciklusi koje LP skoro cele uzima, uz ponovno traženje ciklusa.
+3. Nabrajaju se svi ciklusi koji još mogu da poprave rešenje.
+4. CP-SAT bira među njima, polazeći od rešenja iz koraka 2.
+
+Ako je rešenje posle koraka 2 dovoljno blizu LP granice, vraća se odmah.
+
+## 6. Donete odluke
+
+| Odluka | Razlog |
+|---|---|
+| Cilj je broj ljudi, pa poklapanje ($M+level$) | jedna osoba više uvek vredi više od boljeg poklapanja |
+| $K=5$ | $K=7$ je u merenju doneo samo 3 osobe više, uz mnogo duže računanje |
+| $D=50$ | košta oko 3 razmene od 510, a ograničava memoriju i vreme |
+| Srodne kategorije samo uz pristanak, uvek nivo 1 | u demu su se ranije dobijala besmislena poklapanja |
+| Veliki grad se ne deli na fiksne grupe | podela je na retkom tržištu gubila do 13,8% razmena |
+| Rok za odgovor je 24 h, podsetnik posle 8 h i 2 h pre isteka | neaktivni korisnici ne smeju da drže tuđe razmene |
+| Ko ne odgovori, oglas mu se pauzira | isto |
+| Baza je izvor istine, grane su samo u memoriji | grane se menjaju stalno, a posle pada se ponovo izračunaju |
+| Predlozi se upisuju pre slanja obaveštenja | korisnik ne sme da dobije predlog koji ne postoji u bazi |
+| Rokovi su apsolutna vremena i produžavaju se za vreme pada | pad servisa ne sme da pojede nečiji rok |
+| Motor obrađuje događaje jedan po jedan | predlog i povlačenje istog oglasa ne mogu da se ukrste |
+| Podsetnike i email šalje zaseban servis | nisu deo uparivanja; istek predloga ostaje uz tržište |
+| Noćna optimizacija ostaje | dobitak je mali (do 0,6%), ali je jeftina |
+
+## 7. Merenja
+
+### Tačnost
+Nijedna provera nije našla grešku.
+
+| Provera | Obim |
+|---|---|
+| `CompatibilityIndex` naspram poređenja svih parova | 102.711 provera |
+| `MarketState` naspram ponovne izgradnje | 63.984 provere |
+| Sveža pretraga naspram potpune | 44.027 novih ciklusa, nijedan propušten |
+| Rešavači naspram iscrpne pretrage | slučajne instance |
+| Nabrajanje naspram Johnsonovog algoritma | slučajni grafovi |
+
+### Kvalitet
+- **Podela grada na grupe** (2.000 oglasa): gusto tržište gubi 0,7% sa 2 grupe i 1,0% sa 4, a retko 7,0% i 13,8%.
+- **Runde naspram rešavanja svega odjednom:** 901–919 prema 1.041 vlasniku. Razlika je cena toga što se budući oglasi ne znaju.
+- **Noćni korak:** 5.000 oglasa na gustom tržištu, 4.801 → 4.830 (+0,6%). Na retkom tržištu od 3.000 oglasa bez promene, a od 6.000 +0,1%.
+
+### Kašnjenje motora (16.12.2026)
+Generisano je 500.000 oglasa raspoređenih kao stanovništvo Srbije. Posle odmah mogućih razmena ostalo je 171.079 slobodnih oglasa i 7,3 miliona grana (oko 540 MB). Simulirano je 48 sati: 75% prihvata, 17,2% odbija, 7,8% ne odgovori. Prozor $W=0$, $K=5$, $D=50$.
+
+| | Greedy | CP-SAT |
+|---|---|---|
+| Od događaja do predloga, p50 | 1,5 ms | 3,2 ms |
+| Od događaja do predloga, p99 | 0,43 s | 1,10 s |
+| Od događaja do predloga, najduže | 0,83 s | 1,51 s |
+| Samo pakovanje u rundi, p50 | ispod 0,01 ms | 1,9 ms |
+| Razmenjeno oglasa | 50.186 | 56.096 |
+| Dogovorene razmene | 11.659 | 14.508 |
+| Istekli predlozi | 4.588 | 4.952 |
+
+Izgradnja tržišta od 500.000 oglasa trajala je 16,3 s, a od 171.079 oko 4,3 s. Dodavanje oglasa traje 2,2 ms, a uklanjanje 0,8 ms (p50).
+
+**Ograničenja ovog merenja:**
+- Urađeno je sa jednim seed-om.
+- p99 do predloga računa se po predlogu, pa runda sa 50 predloga ulazi 50 puta.
+- Tržište se tokom simulacije smanjilo na 112–118 hiljada, jer dolasci nisu nadoknađivali razmene.
+- Odbijena razmena je mogla ponovo da se predloži istim ljudima (odeljak 9), pa je broj razmena verovatno previsok.
+
+## 8. Problemi i rešenja
+
+| Problem | Rešenje |
+|---|---|
+| `StackOverflowError` u rekurzivnom Tarjanu | iterativna verzija sa eksplicitnim stekom |
+| Eksplozija broja ciklusa za $K=5$ | column generation, ciklusi se dodaju po potrebi |
+| Spor LP (GLOP u Javi nema topli start; CLP i PDLP nisu pomogli) | heuristička pretraga, rano zaustavljanje, Lagranžova granica |
+| `OutOfMemoryError` posle svakog dopunjavanja ponuda | prate se sveže grane umesto celih oglasa, uz budžet po startu |
+| LP bez rešenja u divingu, jer dva ciklusa malo iznad 0,5 dele vlasnika | fiksira se od najvećeg $x$, a ciklusi koji se preklapaju se preskaču |
+| Preko 10 GB memorije kad je sveže 100.000 oglasa odjednom | svaki start pretrage oslobađa svoje mape čim završi |
+
+## 9. Otvoreno
+
+1. **Odbijena ponuda se ne pamti.** Posle odbijanja svi oglasi postaju sveži, pa motor može odmah da predloži istu razmenu istoj osobi. Rešiti pre povezivanja sa backendom.
+2. **Poređenje metoda:** A1 direktna razmena u paru, A2 Greedy nad celim tržištem, A3 tačno rešenje celog tržišta, A4 `LiveEngine`. Isti ulazi, ograničenja i cilj, više seed-ova. Mere: broj ljudi, zbir nivoa, gap prema LP granici, vreme, memorija i broj predloga po uspešnoj razmeni. Za velika tržišta navesti vremensko ograničenje i najbolju poznatu granicu, a heuristiku ne zvati optimumom. Hipoteza je da A4 gubi malo kvaliteta, a odgovara mnogo brže; još nije dokazana.
+3. **Prozor $W$:** izmeriti 0, 30 s, 2 min i 10 min. Podrazumevano je 30 s.
+4. **Granice regiona u noćnom koraku:** kad je jedan grad veštački podeljen na dva regiona, nacionalni korak je vratio samo 19 od 27 razmena.
+5. **Vreme Tarjana i rast broja ciklusa** po gustini i $K$: grafici još nisu napravljeni.
+6. **Saglasnosti i stabilnost (SW-20):** motor zna samo za prihvatanje i odbijanje tačno određene razmene (`EXACT`). Unapred data saglasnost za opseg alternativa (`ENVELOPE`) i kazna za menjanje već prihvaćenih uslova nisu urađene.
+7. **Pravednost:** mali bonus oglasima koji dugo čekaju. Menja funkciju cilja, pa je samo ideja.
+
+## Literatura
 - R. Tarjan, Depth-First Search and Linear Graph Algorithms (1972), DOI 10.1137/0201010.
 - D. B. Johnson, Finding All the Elementary Circuits of a Directed Graph (1975), DOI 10.1137/0204007.
 - D. Abraham, A. Blum, T. Sandholm, Clearing Algorithms for Barter Exchange Markets (2007), https://www.cs.cmu.edu/~avrim/Papers/ec150abraham.pdf
-- Dokumentacija: https://neo4j.com/docs/cypher-manual/ ; https://www.postgresql.org/docs/current/ ; https://developers.google.com/optimization
+- Dokumentacija: https://developers.google.com/optimization ; https://www.postgresql.org/docs/current/
