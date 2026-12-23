@@ -213,7 +213,7 @@ Izgradnja tržišta od 500.000 oglasa trajala je 16,3 s, a od 171.079 oko 4,3 s.
 | A3 | 100% (746 ljudi) | 100% (2.665 ljudi) |
 | A4 | 71,0% ± 2,2 | 76,5% ± 1,6 |
 
-- Na 2.000 oglasa A3 je najviše 1,2% ispod dokazane gornje granice. Na 5.000 za 4 minuta nije dokazao dobru granicu, pa je tu A3 samo najbolje nađeno rešenje, a ne optimum.
+- Na 2.000 oglasa A3 je u proseku 1,2% ispod dokazane gornje granice. Na 5.000 za 4 minuta nije dokazao dobru granicu, pa je tu A3 samo najbolje nađeno rešenje, a ne optimum.
 - Razlika između A4 i A3 je cena toga što se budući oglasi ne znaju. Na živom tržištu tu prednost nema nijedna metoda.
 
 **Ograničenja:** tržište i ponašanje ljudi su simulirani, a na veličini Srbije poređenje još nije urađeno.
