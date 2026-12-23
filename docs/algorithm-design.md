@@ -180,6 +180,44 @@ Izgradnja tržišta od 500.000 oglasa trajala je 16,3 s, a od 171.079 oko 4,3 s.
 - Tržište se tokom simulacije smanjilo na 112–118 hiljada, jer dolasci nisu nadoknađivali razmene.
 - Mereno je pre nego što je motor počeo da pamti odbijene ponude. Ista razmena je mogla ponovo da se predloži istim ljudima, pa je broj razmena verovatno previsok. Merenje treba ponoviti.
 
+### Poređenje metoda A1–A4 (22.12.2026)
+
+| Metoda | Kako radi |
+|---|---|
+| A1 | motor, ali samo sa razmenama u paru ($K=2$) |
+| A2 | Greedy nad celim tržištem |
+| A3 | tačno rešavanje celog tržišta |
+| A4 | `LiveEngine`: $K=5$, $W=0$, pretraga samo oko promene |
+
+**Živo tržište.** Simulirano je 48 sati, 5 seed-ova, sa rokom od 24 h: 75% prihvata, 17,2% odbija, 7,8% ne odgovori. A2 i A3 pretražuju celo tržište na svakih 10 minuta. Sve metode dobijaju iste oglase i iste ljude. Posle $\pm$ je 95% interval poverenja za upareno poređenje po seed-u.
+
+| | 8.900 slobodnih oglasa | u odnosu na A3 | 12.800 slobodnih oglasa | u odnosu na A3 | Čekanje do prvog predloga (medijana) |
+|---|---|---|---|---|---|
+| A1 | 273 | −52,5% ± 2,2 | 451 | −50,5% ± 2,3 | odmah |
+| A2 | 566 | −1,7% ± 6,9 | 894 | −2,0% ± 1,7 | 9,4–9,6 min |
+| A3 | 576 | | 912 | | 9,4–9,6 min |
+| A4 | 572 | −0,5% ± 5,6 | 945 | +3,6% ± 2,6 | odmah |
+
+- Krugovi do pet ljudi daju oko dva puta više razmena nego samo parovi.
+- Motor razmeni koliko i pretraga celog tržišta, a predlog daje odmah. Ne tvrdi se da je bolji: 48 sati je kratko, a metoda koja ranije pošalje prvi predlog tu ima malu prednost.
+- U svih 217 proverenih rundi pretraga celog tržišta našla je iste cikluse kao sveža pretraga.
+- Na većem tržištu motor je za 48 sati imao oko 4.200 rundi i potrošio 11 s. Pretraga celog tržišta traje oko 93 ms, pa bi za isto toliko rundi trebalo oko 395 s, tj. 35 puta više (računica iz izmerenih vremena).
+- Udeo uspešnih predloga pada sa dužinom: 46% sa dvoje, 34% sa troje, 23% sa četvoro i 16% sa petoro. Cilj sada ne uzima u obzir verovatnoću da ljudi prihvate.
+
+**Statički test.** Svi oglasi su poznati unapred, svaki vlasnik ima jedan oglas i svi prihvataju. A4 dobija iste oglase jedan po jedan i razmenjuje odmah. Prosek 5 seed-ova, udeo razmenjenih ljudi u odnosu na A3:
+
+| | 2.000 oglasa | 5.000 oglasa |
+|---|---|---|
+| A1 | 36,7% ± 2,5 | 45,9% ± 1,5 |
+| A2 | 67,5% ± 1,2 | 69,2% ± 1,2 |
+| A3 | 100% (746 ljudi) | 100% (2.665 ljudi) |
+| A4 | 71,0% ± 2,2 | 76,5% ± 1,6 |
+
+- Na 2.000 oglasa A3 je najviše 1,2% ispod dokazane gornje granice. Na 5.000 za 4 minuta nije dokazao dobru granicu, pa je tu A3 samo najbolje nađeno rešenje, a ne optimum.
+- Razlika između A4 i A3 je cena toga što se budući oglasi ne znaju. Na živom tržištu tu prednost nema nijedna metoda.
+
+**Ograničenja:** tržište i ponašanje ljudi su simulirani, a na veličini Srbije poređenje još nije urađeno.
+
 ## 8. Problemi i rešenja
 
 | Problem | Rešenje |
@@ -190,18 +228,26 @@ Izgradnja tržišta od 500.000 oglasa trajala je 16,3 s, a od 171.079 oko 4,3 s.
 | `OutOfMemoryError` posle svakog dopunjavanja ponuda | prate se sveže grane umesto celih oglasa, uz budžet po startu |
 | LP bez rešenja u divingu, jer dva ciklusa malo iznad 0,5 dele vlasnika | fiksira se od najvećeg $x$, a ciklusi koji se preklapaju se preskaču |
 | Preko 10 GB memorije kad je sveže 100.000 oglasa odjednom | svaki start pretrage oslobađa svoje mape čim završi |
+| Motor odmah ponovo predlaže upravo odbijenu razmenu | odbijene ponude se pamte u `Wish.declined` |
+| GLOP povremeno prijavi `ABNORMAL` i column generation pukne | drugi pokušaj dualnim simpleksom, a zatim nastavak sa već nađenim ciklusima, bez dokaza optimalnosti |
+| Prvo učitavanje OR-Tools-a traje oko 10 s | servis sa motorom treba da ga učita pri pokretanju |
 
 ## 9. Otvoreno
 
-1. **Poređenje metoda:** A1 direktna razmena u paru, A2 Greedy nad celim tržištem, A3 tačno rešenje celog tržišta, A4 `LiveEngine`. Isti ulazi, ograničenja i cilj, više seed-ova. Mere: broj ljudi, zbir nivoa, gap prema LP granici, vreme, memorija i broj predloga po uspešnoj razmeni. Za velika tržišta navesti vremensko ograničenje i najbolju poznatu granicu, a heuristiku ne zvati optimumom. Hipoteza je da A4 gubi malo kvaliteta, a odgovara mnogo brže; još nije dokazana.
+1. **Dopuna poređenja A1–A4:** 14 dana i 20 seed-ova, da se vidi da li motor daje više razmena od pretrage na 10 minuta, i ista četiri pristupa na tržištu veličine Srbije. Zatim različite pretpostavke o tome koliko ljudi prihvata, a posle aplikacije i stvarni korisnici.
 2. **Prozor $W$:** izmeriti 0, 30 s, 2 min i 10 min. Podrazumevano je 30 s.
 3. **Granice regiona u noćnom koraku:** kad je jedan grad veštački podeljen na dva regiona, nacionalni korak je vratio samo 19 od 27 razmena.
 4. **Vreme Tarjana i rast broja ciklusa** po gustini i $K$: grafici još nisu napravljeni.
 5. **Saglasnosti i stabilnost (SW-20):** motor zna samo za prihvatanje i odbijanje tačno određene razmene (`EXACT`). Unapred data saglasnost za opseg alternativa (`ENVELOPE`) i kazna za menjanje već prihvaćenih uslova nisu urađene.
-6. **Pravednost:** mali bonus oglasima koji dugo čekaju. Menja funkciju cilja, pa je samo ideja.
+6. **Verovatnoća prihvatanja:** u težinu uračunati koliko je verovatno da svi prihvate, jer dugi ciklusi često propadnu. Menja funkciju cilja, pa čeka odluku.
+7. **Pravednost:** mali bonus oglasima koji dugo čekaju. Menja funkciju cilja, pa je samo ideja.
 
 ## Literatura
 - R. Tarjan, Depth-First Search and Linear Graph Algorithms (1972), DOI 10.1137/0201010.
 - D. B. Johnson, Finding All the Elementary Circuits of a Directed Graph (1975), DOI 10.1137/0204007.
 - D. Abraham, A. Blum, T. Sandholm, Clearing Algorithms for Barter Exchange Markets (2007), https://www.cs.cmu.edu/~avrim/Papers/ec150abraham.pdf
+- R. Anderson, I. Ashlagi, D. Gamarnik, Y. Kanoria, A Dynamic Model of Barter Exchange, https://dspace.mit.edu/entities/publication/adb6589b-b093-46e8-8027-9eff7e056deb (oglasi stižu jedan po jedan; krugovi od troje skraćuju čekanje).
+- I. Ashlagi, A. Nikzad, P. Strack, Matching in Dynamic Imbalanced Markets, https://www.restud.com/matching-in-dynamic-imbalanced-markets-2/ (na velikom tržištu je bolje upariti odmah nego čekati).
+- X. Qiu i dr., Real-time Constrained Cycle Detection in Large Dynamic Graphs (2018), DOI 10.14778/3229863.3229874 (ciklusi u grafu koji se stalno menja, za otkrivanje prevara).
+- J. Dickerson, A. Procaccia, T. Sandholm, Failure-Aware Kidney Exchange (2019), DOI 10.1287/mnsc.2018.3026 (verovatnoća da razmena propadne).
 - Dokumentacija: https://developers.google.com/optimization ; https://www.postgresql.org/docs/current/
