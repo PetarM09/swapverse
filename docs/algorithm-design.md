@@ -180,7 +180,7 @@ Izgradnja tržišta od 500.000 oglasa trajala je 16,3 s, a od 171.079 oko 4,3 s.
 - Tržište se tokom simulacije smanjilo na 112–118 hiljada, jer dolasci nisu nadoknađivali razmene.
 - Mereno je pre nego što je motor počeo da pamti odbijene ponude. Ista razmena je mogla ponovo da se predloži istim ljudima, pa je broj razmena verovatno previsok. Merenje treba ponoviti.
 
-### Poređenje metoda A1–A4 (22.12.2026)
+### Poređenje metoda A1–A4 (22–24.12.2026)
 
 | Metoda | Kako radi |
 |---|---|
@@ -189,7 +189,7 @@ Izgradnja tržišta od 500.000 oglasa trajala je 16,3 s, a od 171.079 oko 4,3 s.
 | A3 | tačno rešavanje celog tržišta |
 | A4 | `LiveEngine`: $K=5$, $W=0$, pretraga samo oko promene |
 
-**Živo tržište.** Simulirano je 48 sati, 5 seed-ova, sa rokom od 24 h: 75% prihvata, 17,2% odbija, 7,8% ne odgovori. A2 i A3 pretražuju celo tržište na svakih 10 minuta. Sve metode dobijaju iste oglase i iste ljude. Posle $\pm$ je 95% interval poverenja za upareno poređenje po seed-u.
+**Živo tržište, 48 sati.** Simulirano je 48 sati, 5 seed-ova, sa rokom od 24 h: 75% prihvata, 17,2% odbija, 7,8% ne odgovori. A2 i A3 rade rundu na svakih 10 minuta nad ciklusima nastalim od prošle runde; ispod je provereno kada je to isto što i pretraga celog tržišta. Sve metode dobijaju iste oglase i iste ljude. Posle $\pm$ je 95% interval poverenja za upareno poređenje po seed-u.
 
 | | 8.900 slobodnih oglasa | u odnosu na A3 | 12.800 slobodnih oglasa | u odnosu na A3 | Čekanje do prvog predloga (medijana) |
 |---|---|---|---|---|---|
@@ -199,10 +199,33 @@ Izgradnja tržišta od 500.000 oglasa trajala je 16,3 s, a od 171.079 oko 4,3 s.
 | A4 | 572 | −0,5% ± 5,6 | 945 | +3,6% ± 2,6 | odmah |
 
 - Krugovi do pet ljudi daju oko dva puta više razmena nego samo parovi.
-- Motor razmeni koliko i pretraga celog tržišta, a predlog daje odmah. Ne tvrdi se da je bolji: 48 sati je kratko, a metoda koja ranije pošalje prvi predlog tu ima malu prednost.
+- Motor razmeni koliko i A3, a predlog daje odmah. Prednost od 3,6% na većem tržištu potiče uglavnom od ranijeg starta: na 14 dana je nestala.
 - U svih 217 proverenih rundi pretraga celog tržišta našla je iste cikluse kao sveža pretraga.
 - Na većem tržištu motor je za 48 sati imao oko 4.200 rundi i potrošio 11 s. Pretraga celog tržišta traje oko 93 ms, pa bi za isto toliko rundi trebalo oko 395 s, tj. 35 puta više (računica iz izmerenih vremena).
 - Udeo uspešnih predloga pada sa dužinom: 46% sa dvoje, 34% sa troje, 23% sa četvoro i 16% sa petoro. Cilj sada ne uzima u obzir verovatnoću da ljudi prihvate.
+
+**Živo tržište, 14 dana.** Isto kao gore, ali 20 seed-ova, samo A3 i A4. Prva dva dana se ne broje.
+
+| | A3 | A4 | A4 u odnosu na A3 |
+|---|---|---|---|
+| 8.900 slobodnih oglasa | 6.224 | 6.234 | +0,2% ± 0,5 |
+| 12.800 slobodnih oglasa | 9.866 | 9.898 | +0,3% ± 0,3 |
+
+- Broj razmena je praktično isti. Prednost motora je to što se na predlog ne čeka, a ne veći broj razmena.
+- U svih 728 proverenih rundi pretraga celog tržišta našla je iste cikluse.
+
+**Tržište veličine Srbije, 48 sati.** Od 500.000 generisanih oglasa posle svih odmah mogućih razmena ostaje 78.903 slobodnih. Tržište je jedno, a 3 seed-a menjaju ponašanje ljudi i nove oglase.
+
+| | Razmenjeno oglasa | U odnosu na A3 | Čekanje do prvog predloga (medijana) |
+|---|---|---|---|
+| A1 | 6.134 | −36,3% ± 1,0 | odmah |
+| A2 | 8.559 | −11,1% ± 2,5 | 9,2 min |
+| A3 | 9.627 | | 9,2 min |
+| A4 | 9.733 | +1,1% ± 5,7 | odmah |
+
+- Motor i A3 su izjednačeni u granicama greške, a Greedy (A2) ovde jasno zaostaje.
+- Motor je imao oko 32.700 rundi (p50 3 ms, p99 oko 0,3 s) i potrošio oko 8 minuta računanja. Jedna pretraga celog tržišta traje 3,4–7,8 s, pa bi za isto toliko rundi trebalo više od 200 puta više vremena (računica).
+- **Nerešeno:** ovde sveža pretraga nije uvek dala iste cikluse kao pretraga celog tržišta. Kod A3 su bili isti u 12 od 27 proverenih rundi, a nedostajalo je oko 6% ciklusa. Pretpostavka je da na gustom tržištu pretraga dostigne ograničenja po startu (50.000 čvorova i 200 ciklusa za nov oglas, deset puta manje za novu granu), ali to još nije potvrđeno. Dok se ne proveri, A3 na ovoj veličini nije pretraga celog tržišta.
 
 **Statički test.** Svi oglasi su poznati unapred, svaki vlasnik ima jedan oglas i svi prihvataju. A4 dobija iste oglase jedan po jedan i razmenjuje odmah. Prosek 5 seed-ova, udeo razmenjenih ljudi u odnosu na A3:
 
@@ -216,7 +239,7 @@ Izgradnja tržišta od 500.000 oglasa trajala je 16,3 s, a od 171.079 oko 4,3 s.
 - Na 2.000 oglasa A3 je u proseku 1,2% ispod dokazane gornje granice. Na 5.000 za 4 minuta nije dokazao dobru granicu, pa je tu A3 samo najbolje nađeno rešenje, a ne optimum.
 - Razlika između A4 i A3 je cena toga što se budući oglasi ne znaju. Na živom tržištu tu prednost nema nijedna metoda.
 
-**Ograničenja:** tržište i ponašanje ljudi su simulirani, a na veličini Srbije poređenje još nije urađeno.
+**Ograničenja:** tržište i ponašanje ljudi su simulirani. Na veličini Srbije poređenje ima samo 3 seed-a i jedno početno tržište.
 
 ## 8. Problemi i rešenja
 
@@ -234,7 +257,7 @@ Izgradnja tržišta od 500.000 oglasa trajala je 16,3 s, a od 171.079 oko 4,3 s.
 
 ## 9. Otvoreno
 
-1. **Dopuna poređenja A1–A4:** 14 dana i 20 seed-ova, da se vidi da li motor daje više razmena od pretrage na 10 minuta, i ista četiri pristupa na tržištu veličine Srbije. Zatim različite pretpostavke o tome koliko ljudi prihvata, a posle aplikacije i stvarni korisnici.
+1. **Dopuna poređenja A1–A4:** proveriti zašto na tržištu veličine Srbije sveža pretraga propušta deo ciklusa i koliko to menja broj razmena. Zatim različite pretpostavke o tome koliko ljudi prihvata, a posle aplikacije i stvarni korisnici.
 2. **Prozor $W$:** izmeriti 0, 30 s, 2 min i 10 min. Podrazumevano je 30 s.
 3. **Granice regiona u noćnom koraku:** kad je jedan grad veštački podeljen na dva regiona, nacionalni korak je vratio samo 19 od 27 razmena.
 4. **Vreme Tarjana i rast broja ciklusa** po gustini i $K$: grafici još nisu napravljeni.
