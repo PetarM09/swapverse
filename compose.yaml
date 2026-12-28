@@ -1,19 +1,114 @@
+# The whole platform: docker compose up --build --wait
+# Only the infrastructure, with the services started from the IDE: docker compose up --wait postgres rabbitmq mailpit
+# The host ports are not the usual ones, so they do not clash with other projects.
+name: swapverse
+
 services:
   postgres:
     image: postgres:17
     environment:
-      POSTGRES_DB: ${POSTGRES_DB:-swapverse}
-      POSTGRES_USER: ${POSTGRES_USER:-swapverse}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      CORE_DB_PASSWORD: ${CORE_DB_PASSWORD:?Set CORE_DB_PASSWORD in .env}
+      NOTIFICATION_DB_PASSWORD: ${NOTIFICATION_DB_PASSWORD:?Set NOTIFICATION_DB_PASSWORD in .env}
     ports:
-      - '127.0.0.1:5432:5432'
+      - '127.0.0.1:5442:5432'
     volumes:
-      - pgdata:/var/lib/postgresql/data
-      - ./db/migrations:/docker-entrypoint-initdb.d:ro
+      - databases:/var/lib/postgresql/data
+      - ./db/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
-      test: ['CMD-SHELL', 'pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB']
+      # over TCP, because the server that runs the init scripts listens only on the socket
+      test: ['CMD', 'pg_isready', '-h', 'localhost', '-U', 'postgres']
       interval: 5s
       timeout: 3s
       retries: 15
+
+  rabbitmq:
+    image: rabbitmq:4-management-alpine
+    hostname: rabbitmq # the data folder is named after it
+    environment:
+      RABBITMQ_DEFAULT_USER: swapverse
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD in .env}
+    ports:
+      - '127.0.0.1:5682:5672'
+      - '127.0.0.1:15682:15672' # management page
+    volumes:
+      - messages:/var/lib/rabbitmq
+    healthcheck:
+      test: ['CMD', 'rabbitmq-diagnostics', '-q', 'check_port_connectivity']
+      interval: 10s
+      timeout: 10s
+      retries: 12
+
+  mailpit:
+    image: axllent/mailpit:latest
+    ports:
+      - '127.0.0.1:1035:1025'
+      - '127.0.0.1:8035:8025' # the caught emails
+
+  core:
+    build:
+      context: .
+      args: { SERVICE: core }
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/swapverse_core
+      CORE_DB_PASSWORD: ${CORE_DB_PASSWORD}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: '5672'
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
+    ports:
+      - '127.0.0.1:8090:8090'
+    depends_on:
+      postgres: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+    healthcheck:
+      test: ['CMD', 'curl', '-fsS', 'http://localhost:8090/actuator/health']
+      interval: 5s
+      timeout: 5s
+      start_period: 60s
+
+  # keeps the market in memory, so never run more than one
+  matching:
+    build:
+      context: .
+      args: { SERVICE: matching }
+    environment:
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: '5672'
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
+    ports:
+      - '127.0.0.1:8091:8091'
+    depends_on:
+      rabbitmq: { condition: service_healthy }
+    healthcheck:
+      test: ['CMD', 'curl', '-fsS', 'http://localhost:8091/actuator/health']
+      interval: 5s
+      timeout: 5s
+      start_period: 60s
+
+  notification:
+    build:
+      context: .
+      args: { SERVICE: notification }
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/swapverse_notification
+      NOTIFICATION_DB_PASSWORD: ${NOTIFICATION_DB_PASSWORD}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: '5672'
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
+      MAIL_HOST: mailpit
+      MAIL_PORT: '1025'
+    ports:
+      - '127.0.0.1:8092:8092'
+    depends_on:
+      postgres: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+      mailpit: { condition: service_healthy }
+    healthcheck:
+      test: ['CMD', 'curl', '-fsS', 'http://localhost:8092/actuator/health']
+      interval: 5s
+      timeout: 5s
+      start_period: 60s
+
 volumes:
-  pgdata:
+  databases:
+  messages:

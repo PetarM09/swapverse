@@ -6,7 +6,7 @@
 
 SWAPVERSE modeluje tržište razmene kao usmereni težinski graf: čvor je oglas, grana `a → b` znači da vlasnik oglasa `b` prihvata predmet iz oglasa `a`. Sistem traži zatvorene cikluse razmene dužine 2..K u kojima nijedan korisnik ne učestvuje dvaput, a zatim bira skup ciklusa bez konflikta po korisnicima (cycle packing).
 
-> **Status (v0.1):** istraživački prototip algoritamskog jezgra i projektovani model baze. Ovo još nije web aplikacija. Backend, frontend, adaptivni solver i Neo4j su planirani (vidi [Kanban](https://github.com/users/PetarM09/projects/7)).
+> **Status (v0.1):** motor uparivanja je gotov, a tri servisa su postavljena i povezana, ali još nemaju funkcije za korisnike. Nalozi, oglasi, predlozi i frontend su sledeći (vidi [Kanban](https://github.com/users/PetarM09/projects/7)).
 
 ## Struktura repozitorijuma
 
@@ -15,22 +15,27 @@ SWAPVERSE modeluje tržište razmene kao usmereni težinski graf: čvor je oglas
 | `graph-engine/` | Java 21 modul bez spoljnih zavisnosti: graf, iterativni Tarjan SCC, ograničena DFS pretraga ciklusa, konfliktni indeks, Greedy i Branch and Bound solveri, JUnit testovi |
 | `solver-ortools/` | Referentni egzaktni solver (cycle formulation u Google OR-Tools CP-SAT) i column generation |
 | `demo/` | Simulacija živog tržišta u jednom gradu: krugovi uparivanja na 10 minuta, prikaz na mapi u HTML stranici |
-| `db/migrations/` | PostgreSQL migracije (`V001__initial_schema.sql` sa 25 tabela, pa `V002`; format kompatibilan sa Flyway) |
+| `core/` | Servis za naloge, oglase, predloge i rezervacije, sa svojom bazom (Spring Boot, Flyway) |
+| `matching/` | Servis sa motorom uparivanja; tržište drži u memoriji, pa radi samo u jednom primerku |
+| `notification/` | Servis za mejlove i podsetnike, sa svojom bazom |
+| `messages/` | Poruke koje servisi razmenjuju preko RabbitMQ-a |
+| `Dockerfile`, `compose.yaml` | Slike servisa i pokretanje cele platforme |
+| `db/init/` | Pravi baze i korisnike za servise pri prvom pokretanju |
 | `db/neo4j/` | Opciona Cypher projekcija za eksperiment (nije pokretana) |
 | `docs/` | Model baze, ERD, algoritamski dizajn, backlog i Kanban pravila |
-| `scripts/` | Pokretanje testova i provera migracija |
+| `scripts/` | Pokretanje testova, provera migracija i provera pokrenute platforme |
 | `.github/` | CI workflow, šabloni za issue i pull request |
 | `pom.xml`, `mvnw` | Maven parent projekat i Maven Wrapper (nije potrebna lokalna instalacija Maven-a) |
 
-Planirani moduli (dodaju se kroz backlog): `backend/` (Spring Boot + Flyway), `frontend/` (React + TypeScript), `experiments/` (Python simulator i analiza).
+Planirani modul: `frontend/` (React + TypeScript).
 
 ## Preduslovi
 
 - JDK 21 (npr. Eclipse Temurin 21)
 - Git
-- Docker Desktop, samo za lokalnu PostgreSQL bazu
+- Docker, za pokretanje platforme i za testove servisa (bez njega se ti testovi preskaču)
 
-## Pokretanje testova algoritamskog jezgra
+## Pokretanje testova
 
 ```bash
 ./mvnw verify            # Linux / macOS / Git Bash
@@ -55,16 +60,34 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/demo.ps1    # Window
 
 Opcioni argumenti su broj krugova, seed i izlazni fajl, npr. `bash scripts/demo.sh 20 3 target/demo.html`.
 
-## Lokalna baza (PostgreSQL 17)
+## Pokretanje platforme
+
+Potreban je samo Docker. Prvi put treba napraviti `.env` i u njemu zameniti sve lozinke:
 
 ```bash
-cp .env.example .env     # zameni POSTGRES_PASSWORD lokalnom lozinkom
-docker compose up -d
+cp .env.example .env
+docker compose up --build --wait     # PostgreSQL, RabbitMQ, Mailpit i tri servisa
+bash scripts/check-services.sh       # stanje servisa i probna poruka od core do ostalih i nazad
 ```
 
-Sve migracije iz `db/migrations` se izvršavaju automatski, redom, samo pri kreiranju novog volumena. Naredne izmene šeme idu isključivo kao nove migracije (`V003__...sql`), nikada izmenom već primenjene. Postojeći volumen ne brisati bez bekapa.
+| Šta | Adresa |
+|---|---|
+| `core` | http://localhost:8090 |
+| `matching` | http://localhost:8091 |
+| `notification` | http://localhost:8092 |
+| Uhvaćeni mejlovi (Mailpit) | http://localhost:8035 |
+| RabbitMQ stranica (korisnik `swapverse`) | http://localhost:15682 |
+| PostgreSQL | `localhost:5442`, baze `swapverse_core` i `swapverse_notification` |
 
-Provera da se sve migracije primenjuju na praznu bazu (isto radi CI):
+Kad se servisi pokreću iz razvojnog okruženja, dovoljna je infrastruktura: `docker compose up --wait postgres rabbitmq mailpit`. Servisi lozinke čitaju iz `.env`.
+
+`docker compose down` gasi platformu i čuva podatke. Sa `-v` se brišu i baze.
+
+## Migracije
+
+Svaki servis sa bazom ima svoje Flyway migracije u `src/main/resources/db/migration` i primenjuje ih pri pokretanju. Izmene šeme idu isključivo kao nove migracije (`V004__...sql`), nikada izmenom već primenjene.
+
+Provera migracija servisa `core` na praznoj bazi, bez Jave (isto radi CI):
 
 ```bash
 PGHOST=localhost PGUSER=swapverse PGDATABASE=swapverse PGPASSWORD=... bash scripts/check-migrations.sh
@@ -74,8 +97,9 @@ PGHOST=localhost PGUSER=swapverse PGDATABASE=swapverse PGPASSWORD=... bash scrip
 
 GitHub Actions (`.github/workflows/ci.yml`) na svaki push na `main` i svaki pull request pokreće:
 
-1. **Graph engine** — `./mvnw verify` na Java 21 (kompajliranje + JUnit testovi, izveštaji kao artefakt).
-2. **Database migrations** — PostgreSQL 17 servis, primena svih migracija na praznu bazu i provera broja tabela.
+1. **Build and test** — `./mvnw verify` na Java 21: testovi motora i servisa, sa pravim PostgreSQL-om i RabbitMQ-om.
+2. **Database migrations** — primena svih migracija na praznu PostgreSQL 17 bazu i provera broja tabela.
+3. **Whole platform** — pokreće sve preko Docker Compose-a i šalje probnu poruku kroz servise.
 
 ## Način rada
 

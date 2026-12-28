@@ -1,0 +1,23 @@
+spring:
+  application:
+    name: matching
+  config:
+    # local passwords, when a service is started outside Docker
+    import: optional:file:.env[.properties],optional:file:../.env[.properties]
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5682}
+    username: swapverse
+    password: ${RABBITMQ_PASSWORD:}
+    listener:
+      simple:
+        # a message that cannot be handled must not come back forever
+        default-requeue-rejected: false
+
+server:
+  port: 8091
+
+management:
+  endpoint:
+    health:
+      show-components: always
