@@ -3,6 +3,7 @@ package rs.swapverse.solver.ortools;
 import com.google.ortools.linearsolver.MPConstraint;
 import com.google.ortools.linearsolver.MPObjective;
 import com.google.ortools.linearsolver.MPSolver;
+import com.google.ortools.linearsolver.MPSolverParameters;
 import com.google.ortools.linearsolver.MPVariable;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -41,17 +42,19 @@ final class LpMaster {
      * LP diving: fix the cycles with x above 0.5 (or the largest fractional one), solve again, and repeat
      * until the solution is whole or time runs out. Fixed cycles never share an owner, otherwise the LP
      * becomes infeasible. Before each step new cycles may be priced in. Bounds are reset at the end.
+     * If the LP cannot be solved, the cycles fixed so far are returned.
      */
     List<Cycle> dive(long deadline, Repricer repricer) {
         List<Integer> fixed = new ArrayList<>();
         Set<Integer> usedOwners = new HashSet<>();
         try {
-            while (System.nanoTime() < deadline) {
-                solve();
+            while (solve(deadline)) {
                 List<Cycle> priced = repricer.price(duals(), usedOwners);
                 if (!priced.isEmpty()) {
                     priced.forEach(this::add);
-                    solve();
+                    if (!solve(deadline)) {
+                        break;
+                    }
                 }
                 double[] x = new double[vars.size()];
                 for (int i = 0; i < x.length; i++) {
@@ -100,11 +103,32 @@ final class LpMaster {
         }
     }
 
-    double solve() {
-        MPSolver.ResultStatus status = lp.solve();
-        if (status != MPSolver.ResultStatus.OPTIMAL) {
-            throw new IllegalStateException("LP status " + status);
+    /**
+     * True if the LP is solved, false if time ran out or GLOP gave up. GLOP sometimes stops for numerical
+     * reasons, so it gets a second try from scratch with the dual simplex.
+     */
+    boolean solve(long deadline) {
+        if (solveOnce(deadline, new MPSolverParameters())) {
+            return true;
         }
+        lp.reset();
+        MPSolverParameters dual = new MPSolverParameters();
+        dual.setIntegerParam(MPSolverParameters.IntegerParam.LP_ALGORITHM,
+                MPSolverParameters.LpAlgorithmValues.DUAL.swigValue());
+        return solveOnce(deadline, dual);
+    }
+
+    private boolean solveOnce(long deadline, MPSolverParameters parameters) {
+        long millis = (deadline - System.nanoTime()) / 1_000_000;
+        if (millis <= 0) {
+            return false;
+        }
+        lp.setTimeLimit(millis);
+        return lp.solve(parameters) == MPSolver.ResultStatus.OPTIMAL;
+    }
+
+    /** Value of the last solved LP. */
+    double value() {
         return objective.value();
     }
 

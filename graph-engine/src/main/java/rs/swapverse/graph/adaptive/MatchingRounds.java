@@ -27,7 +27,8 @@ import rs.swapverse.graph.weight.MarketState;
  * If everyone accepts, the exchange happens. If someone declines, it expires or a listing is
  * withdrawn, the other listings are released and become fresh for the next round. The other
  * listings of the owners in a proposal also become fresh, so a cycle left out now is found again.
- * When a proposal expires, those who did not answer are paused until they come back.
+ * When a proposal expires, those who did not answer are paused until they come back. Whoever
+ * declines is not offered the same listing again.
  *
  * After a restart the market is built from a snapshot and the open proposals are put back with
  * {@link #restore}, keeping their ids and the answers already given.
@@ -160,11 +161,14 @@ public final class MatchingRounds {
         return true;
     }
 
-    /** Declined or expired: the proposal is dropped and its listings are released. */
+    /**
+     * The owner turned down what they would get for this listing: the proposal is dropped, its listings
+     * are released, and that offer is not made to this listing again.
+     */
     public void decline(int listingId) {
         Proposal p = proposalOf(listingId);
-        close(p);
-        p.cycle().vertices().forEach(market::markFresh);
+        release(p);
+        market.decline(p.cycle().receivedFor(listingId), listingId);
     }
 
     /**
@@ -190,11 +194,9 @@ public final class MatchingRounds {
         return List.copyOf(silent);
     }
 
-    /** Pauses a listing; if it is in a proposal, the proposal is dropped as if declined. */
+    /** Pauses a listing; if it is in a proposal, the proposal is dropped and the others are released. */
     public void pause(int listingId) {
-        if (proposalOfListing.containsKey(listingId)) {
-            decline(listingId);
-        }
+        openProposalOf(listingId).ifPresent(this::release);
         market.pause(listingId);
     }
 
@@ -203,9 +205,7 @@ public final class MatchingRounds {
     }
 
     public void withdraw(int listingId) {
-        if (proposalOfListing.containsKey(listingId)) {
-            decline(listingId);
-        }
+        openProposalOf(listingId).ifPresent(this::release);
         market.remove(listingId);
     }
 
@@ -234,6 +234,11 @@ public final class MatchingRounds {
         open.put(p.id(), p);
         acceptedBy.put(p.id(), new HashSet<>(accepted));
         p.cycle().vertices().forEach(v -> proposalOfListing.put(v, p.id()));
+    }
+
+    private void release(Proposal p) {
+        close(p);
+        p.cycle().vertices().forEach(market::markFresh);
     }
 
     private void close(Proposal p) {

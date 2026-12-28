@@ -26,7 +26,8 @@ import rs.swapverse.graph.solver.Solution;
  * new cycles that would improve it, the fast heuristic first and the exact search only when the fast
  * one finds nothing. Then LP diving fixes the cycles the LP mostly takes and gives a good solution.
  * If that is already close enough to the LP bound, it is returned. Otherwise CP-SAT finishes the job,
- * only over the cycles that can still beat it. The steps are numbered in {@link #solve}.
+ * only over the cycles that can still beat it. If the LP cannot be solved at some point, the search
+ * goes on with the cycles found so far, only without a proof. The steps are numbered in {@link #solve}.
  */
 public final class ColumnGenerationSolver {
     private static final int BASE_K = 3;
@@ -97,11 +98,12 @@ public final class ColumnGenerationSolver {
                 columns.put(c.canonicalKey(), c);
                 lp.add(c);
             });
-            if (!base.isEmpty()) {
-                lpValue = lp.solve();
+            boolean solved = base.isEmpty() || lp.solve(generationEnd);
+            if (solved && !base.isEmpty()) {
+                lpValue = lp.value();
                 duals = lp.duals();
             }
-            while (System.nanoTime() < generationEnd) {
+            while (solved && System.nanoTime() < generationEnd) {
                 iterations++;
                 // Cheap heuristic pricing first; the exact search only when it finds nothing.
                 int added = addNew(PricingSearch.findGreedy(graph, k, duals, columnsPerIteration, BEAM,
@@ -119,8 +121,11 @@ public final class ColumnGenerationSolver {
                         break;
                     }
                 }
-                lpValue = lp.solve();
-                duals = lp.duals();
+                solved = lp.solve(generationEnd);
+                if (solved) {
+                    lpValue = lp.value();
+                    duals = lp.duals();
+                }
             }
             // 2. A better lower bound by LP diving: repeatedly fix the cycles the LP takes (almost)
             //    fully and re-solve, until the LP solution is integral.
