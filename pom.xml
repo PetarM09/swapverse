@@ -17,6 +17,7 @@
     <module>demo</module>
     <module>messages</module>
     <module>core</module>
+    <module>matching</module>
   </modules>
 
   <properties>
