@@ -22,6 +22,10 @@ erDiagram
     LISTING_VERSION ||--o{ LISTING_IMAGE : images
     LISTING ||--o{ PREFERENCE_SET : versions
     PREFERENCE_SET ||--o{ PREFERENCE_RULE : rules
+    PREFERENCE_SET ||--o{ PREFERENCE_FAVOURITE : favourites
+    LISTING ||--o{ PREFERENCE_FAVOURITE : wanted
+    LISTING ||--o{ DECLINED_OFFER : turned_down
+    LISTING_VERSION ||--o{ DECLINED_OFFER : offered
     CATEGORY ||--o{ PREFERENCE_RULE : desired
     GRAPH_SNAPSHOT ||--o{ GRAPH_VERTEX : contains
     LISTING_VERSION ||--o{ GRAPH_VERTEX : pins
@@ -44,11 +48,10 @@ erDiagram
     EXCHANGE_PARTICIPANT ||--o| HANDOVER_CONFIRMATION : confirms
     EXCHANGE_PARTICIPANT ||--o{ REVIEW : writes
     EXCHANGE_PARTICIPANT ||--o{ REVIEW : receives
-    APP_USER ||--o{ NOTIFICATION : receives
     APP_USER o|--o{ AUDIT_EVENT : actor
 ```
 
-Outbox događaj je generički zapis sa identifikatorom agregata, bez polimorfnog FK. `audit_event` ima isti obrazac. Izvor kompletnih kolona, PK, FK, CHECK i indeksa su migracije u `db/migrations/` (`V001__initial_schema.sql` i naredne).
+Outbox događaj je generički zapis sa identifikatorom agregata, bez polimorfnog FK. `audit_event` ima isti obrazac. Izvor kompletnih kolona, PK, FK, CHECK i indeksa su migracije u `core/src/main/resources/db/migration/`.
 
 ## Rečnik podataka
 | Tabela | Odgovornost / ključ |
@@ -59,8 +62,10 @@ Outbox događaj je generički zapis sa identifikatorom agregata, bez polimorfnog
 | listing | Stabilan oglas, vlasnik i status; id |
 | listing_version | Naziv, stanje, procena vrednosti, atributi; listing_id + version_no |
 | listing_image | Referenca na skladište slika; id, verzija oglasa |
-| preference_set | Granice doplate/udaljenosti; listing_id + version_no |
+| preference_set | Granice doplate i udaljenosti, najlošije stanje, srodne kategorije; listing_id + version_no |
 | preference_rule | Alternativni prihvatljivi predmeti; id, verzija preferencija |
+| preference_favourite | Omiljeni oglasi; verzija preferencija + oglas |
+| declined_offer | Odbijene ponude; oglas + odbijeni oglas i njegova verzija |
 | graph_snapshot | Verzija tržišta, parametri bodovanja; id |
 | graph_vertex | Oglas i verzije oglasa i preferencija u snapshot-u; snapshot_id + listing_id |
 | compatibility_edge | Usmerena kompatibilnost i score; snapshot + from + to |
@@ -75,7 +80,6 @@ Outbox događaj je generički zapis sa identifikatorom agregata, bez polimorfnog
 | reservation | Aktivna rezervacija predmeta i vlasnika; id |
 | handover_confirmation | Potvrda pojedinačnog učesnika; exchange + version + user |
 | review | Ocena učesnika nakon realizacije; id |
-| notification | Obaveštenje; id |
 | audit_event | Evidencija važnih radnji; id |
 | outbox_event | Događaj za eventualnu sinhronizaciju i ponovni pokušaj; id |
 
@@ -92,24 +96,28 @@ Outbox događaj je generički zapis sa identifikatorom agregata, bez polimorfnog
 7. Review samo za realizovanu razmenu. Pristup samo ovlašćenim učesnicima. Ne čuvati lozinke/token-e u audit/outbox payload-u. Kategorije ne smeju imati cikličnu hijerarhiju.
 8. Neo4j projekcija je eventualno konzistentna. Pre rezervacije obavezno ponovo proveriti autoritativne podatke u PostgreSQL-u. Događaji idempotentni, uz redosled i verziju agregata.
 
-## Predlog razvoja
-Migracija V001 je početna šema, nije produkcijski verifikovana. Sledeće: izvršiti je na PostgreSQL 17, dodati testove FK/unique/konkurentnih rezervacija, usaglasiti SRS i uvesti Flyway kroz Spring Boot. V002 dodaje status PAUSED, ukida ograničenje na jednu aktivnu rezervaciju po korisniku i dozvoljava da id razmene dodeli motor uparivanja. Dalje izmene idu kao nove migracije; ne prepravljati već primenjene. Podaci o eksperimentima mogu imati posebnu politiku retencije.
+## Migracije
+Migracije servisa `core` su u `core/src/main/resources/db/migration`, a primenjuje ih Flyway pri pokretanju servisa. Dalje izmene idu kao nove migracije; ne prepravljati već primenjene.
 
-## Razlike između šeme i motora
-Motor uparivanja (`graph.weight`) je napredovao posle V001. Pre povezivanja treba ih uskladiti novom migracijom:
+| Migracija | Šta menja |
+|---|---|
+| V001 | početna šema, 25 tabela |
+| V002 | status PAUSED, više aktivnih rezervacija po korisniku, id razmene dodeljuje motor |
+| V003 | usklađuje šemu sa motorom (ispod) i izbacuje `notification`, koja prelazi u bazu servisa `notification` |
 
-| Motor | Šema | Šta nedostaje |
-|---|---|---|
-| `Condition.USED` | `FAIR` | isti stepen ima dva imena |
-| `Offer.courier` | — | kolona za slanje kurirom |
-| `Wish.acceptRelated` | — | pristanak na srodne kategorije |
-| `Wish.favourites` | — | tabela omiljenih oglasa |
-| jedno `Wish.minCondition` po oglasu | `preference_rule.min_condition` po kategoriji | izabrati jedno |
-| — | `required_attributes`, `min_receive_minor`, `max_receive_minor` | motor ih ne koristi |
-| `Wish.declined` | — | tabela odbijenih ponuda (oglas, odbijeni oglas); briše se kad se odbijeni oglas izmeni |
+Servisi ne dele bazu. U bazi servisa `notification` je `user_id` običan broj iz servisa `core`, bez stranog ključa.
+
+## Kako se motor čita iz šeme
+| Motor | Šema posle V003 |
+|---|---|
+| `Condition` | `listing_version.condition_code`, isti nazivi (`FAIR` je sada `USED`) |
+| `Offer.courier` | `listing_version.courier` |
+| `Wish.minCondition` | `preference_set.min_condition`, jedno po oglasu; iz ranijih pravila po kategoriji zadržano je najstrože |
+| `Wish.acceptRelated` | `preference_set.accept_related` |
+| `Wish.favourites` | `preference_favourite`, uz verziju preferencija |
+| `Wish.declined` | `declined_offer`; važi samo dok je `declined_version` poslednja verzija odbijenog oglasa, pa se izmenjen oglas ponovo nudi |
+| — | `required_attributes`, `min_receive_minor`, `max_receive_minor`: motor ih ne koristi |
 
 Tabele `graph_snapshot`, `graph_vertex` i `compatibility_edge` služe eksperimentima. Živo tržište ne upisuje grane u bazu, nego ih pri pokretanju računa iz aktivnih oglasa.
 
-`compose.yaml` izvršava migracije pri kreiranju volumena. Kad se uvede Flyway, to treba ukloniti, jer bi zatekao već popunjenu bazu bez svoje istorije.
-
-Grafički pregled svih 25 entiteta i FK referenci: [erd-overview.svg](erd-overview.svg). Strelice pokazuju smer od zavisne tabele ka referenciranoj tabeli; kardinalnosti su u Mermaid modelu, a kompletne kolone i ključevi u SQL-u.
+Grafički pregled entiteta i FK referenci: [erd-overview.svg](erd-overview.svg). Prikazuje stanje pre V003; ažuriranje je zadatak SW-05.6. Strelice pokazuju smer od zavisne tabele ka referenciranoj tabeli; kardinalnosti su u Mermaid modelu, a kompletne kolone i ključevi u SQL-u.

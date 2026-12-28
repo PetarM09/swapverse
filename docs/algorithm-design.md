@@ -137,6 +137,7 @@ Ako je rešenje posle koraka 2 dovoljno blizu LP granice, vraća se odmah.
 | Rokovi su apsolutna vremena i produžavaju se za vreme pada | pad servisa ne sme da pojede nečiji rok |
 | Motor obrađuje događaje jedan po jedan | predlog i povlačenje istog oglasa ne mogu da se ukrste |
 | Podsetnike i email šalje zaseban servis | nisu deo uparivanja; istek predloga ostaje uz tržište |
+| Tri servisa: `core`, `matching`, `notification` | motor drži tržište u memoriji i sme da radi samo jednom, a `core` može u više primeraka; nalozi, oglasi i predlozi su zajedno, jer rezervacija mora u jednu transakciju |
 | Noćna optimizacija ostaje | dobitak je mali (do 0,6%), ali je jeftina |
 
 ## 7. Merenja
