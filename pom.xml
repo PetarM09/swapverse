@@ -15,6 +15,7 @@
     <module>graph-engine</module>
     <module>solver-ortools</module>
     <module>demo</module>
+    <module>messages</module>
   </modules>
 
   <properties>
