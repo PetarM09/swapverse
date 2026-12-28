@@ -1,0 +1,15 @@
+# secrets
+.env
+.env.*
+
+# not needed for the build; without them a change there does not rebuild the services
+**/target/
+.git/
+.github/
+.idea/
+db/
+docs/
+scripts/
+Dockerfile
+compose.yaml
+README.md
