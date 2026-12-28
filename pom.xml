@@ -18,6 +18,7 @@
     <module>messages</module>
     <module>core</module>
     <module>matching</module>
+    <module>notification</module>
   </modules>
 
   <properties>
