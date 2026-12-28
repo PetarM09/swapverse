@@ -16,6 +16,7 @@
     <module>solver-ortools</module>
     <module>demo</module>
     <module>messages</module>
+    <module>core</module>
   </modules>
 
   <properties>

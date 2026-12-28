@@ -1,0 +1,27 @@
+spring:
+  application:
+    name: core
+  config:
+    # local passwords, when a service is started outside Docker
+    import: optional:file:.env[.properties],optional:file:../.env[.properties]
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5442/swapverse_core}
+    username: swapverse_core
+    password: ${CORE_DB_PASSWORD:}
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5682}
+    username: swapverse
+    password: ${RABBITMQ_PASSWORD:}
+    listener:
+      simple:
+        # a message that cannot be handled must not come back forever
+        default-requeue-rejected: false
+
+server:
+  port: 8090
+
+management:
+  endpoint:
+    health:
+      show-components: always
