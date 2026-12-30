@@ -120,7 +120,13 @@ Outbox događaj je generički zapis sa identifikatorom agregata, bez polimorfnog
 - **Javno** se vide aktivni oglasi, a pojedinačno i rezervisani, jer ih gledaju ljudi iz kruga. Tuđ oglas u `/api/me` daje isti odgovor kao nepostojeći. O vlasniku se vide ime, prezime i deo grada.
 - **Udaljenost** je između centara dva dela grada, po istoj formuli kao u motoru, zaokružena na 0,1 km.
 - **Slike** su za sada na disku servera, svaka kao JPG do 1600 i do 480 tačaka po dužoj strani. Primaju se JPG i PNG do 10 MB. Tip se proverava iz sadržaja, a slika se ponovo iscrtava, pa se podaci koje upiše telefon (mesto, vreme, uređaj) ne čuvaju. Verzije dele iste slike. Slika koja nije ni na nacrtu ni na jednoj verziji briše se posle jednog dana. Dok su slike na disku, više primeraka servisa `core` mora da deli isti folder.
-- **Pretraga** traži svaku reč u naslovu, opisu i nazivima kategorija, bez obzira na kvačice. Na 100.000 probnih oglasa obična pretraga traje 13–180 ms (30.12.2026, laptop); poslednje strane spiska su sporije, oko 0,7 s.
+- **Pretraga** traži svaku reč u naslovu, opisu i nazivima kategorija, bez obzira na kvačice. Na 100.000 probnih oglasa pretraga traje 10–230 ms, zajedno sa poslednjim stranama spiska (30.12.2026, laptop).
+
+## Kako `core` čita bazu
+- Tabele su JPA entiteti u paketima `domain`, a upiti u Spring Data repozitorijumima u paketima `repo`. Šemu pravi samo Flyway; Hibernate je pri pokretanju poredi sa entitetima i servis ne kreće ako se razlikuju.
+- Javna pretraga je `ListingSpecifications`: jedan upit koji sadrži samo uslove koje je osoba zadala.
+- Brojanje pogrešnih prijava je namerno običan SQL (`INSERT ... ON CONFLICT`), da se istovremeni pokušaji ne bi izgubili.
+- `listing_version` se samo dodaje; entitet je označen kao nepromenljiv.
 
 ## Migracije
 Migracije servisa `core` su u `core/src/main/resources/db/migration`, a primenjuje ih Flyway pri pokretanju servisa. Dalje izmene idu kao nove migracije; ne prepravljati već primenjene.
@@ -134,6 +140,7 @@ Migracije servisa `core` su u `core/src/main/resources/db/migration`, a primenju
 | V005 | 1.107 mesta u 145 gradova i opština |
 | V006 | nacrti, slike, trenutna verzija i vreme objave, tekst za pretragu |
 | V007 | 146 kategorija u tri nivoa |
+| V008 | funkcija `distance_km`, udaljenost po istoj formuli kao u motoru |
 
 Servisi ne dele bazu. U bazi servisa `notification` je `user_id` običan broj iz servisa `core`, bez stranog ključa.
 

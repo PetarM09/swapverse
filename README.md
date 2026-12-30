@@ -30,6 +30,19 @@ SWAPVERSE modeluje tržište razmene kao usmereni težinski graf: čvor je oglas
 
 Planiran je i ostatak foldera `frontend/` (React + TypeScript).
 
+### Raspored paketa u servisu `core`
+
+Svaka oblast (`auth`, `account`, `place`, `category`, `photo`, `listing`) ima svoj paket. U njemu su kontroler i servis, a ispod:
+
+| Potpaket | Sadržaj |
+|---|---|
+| `domain` | JPA entiteti i enumi |
+| `repo` | Spring Data repozitorijumi |
+| `web` | zahtevi i odgovori (`...Request`, `...Response`) |
+| po potrebi | `auth/security` (sesije), `photo/storage` (slike na disku) |
+
+Zajedničko je u `common` (`domain`, `exception`, `web`), a podešavanja u `config`.
+
 ## Preduslovi
 
 - JDK 21 (npr. Eclipse Temurin 21)
@@ -86,7 +99,7 @@ Kad se servisi pokreću iz razvojnog okruženja, dovoljna je infrastruktura: `do
 
 ## Migracije
 
-Svaki servis sa bazom ima svoje Flyway migracije u `src/main/resources/db/migration` i primenjuje ih pri pokretanju. Izmene šeme idu isključivo kao nove migracije (`V008__...sql`), nikada izmenom već primenjene.
+Svaki servis sa bazom ima svoje Flyway migracije u `src/main/resources/db/migration` i primenjuje ih pri pokretanju. Izmene šeme idu isključivo kao nove migracije (`V009__...sql`), nikada izmenom već primenjene.
 
 Provera migracija servisa `core` na praznoj bazi, bez Jave (isto radi CI):
 
