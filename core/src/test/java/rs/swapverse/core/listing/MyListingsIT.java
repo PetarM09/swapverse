@@ -43,7 +43,7 @@ class MyListingsIT extends IntegrationTest {
 
         Answer empty = mila.browser.post(mine + "/publish", null);
         assertThat(empty.status()).isEqualTo(422);
-        assertThat(Owner.fields(empty)).containsExactly("photos", "title", "category", "description", "condition", "valueMinor");
+        assertThat(Owner.fields(empty)).containsExactly("photos", "title", "category", "description", "condition", "valueMinor", "categories");
 
         mila.browser.patch(mine, Map.of("title", "  Gradski bicikl ", "category", "gradski-bicikli", "photos", List.of(photo)));
         Answer draft = mila.browser.patch(mine, Map.of("description", "Nove gume", "condition", "GOOD", "valueMinor", 2_200_000));
@@ -53,6 +53,9 @@ class MyListingsIT extends IntegrationTest {
         assertThat(draft.body().path("category").valueStream().map(c -> c.path("name").asString()))
                 .containsExactly("Bicikli i sport", "Bicikli", "Gradski bicikli");
         assertThat(new Browser(port).get("/api/listings/" + id).status()).as("a draft is not public").isEqualTo(404);
+
+        assertThat(Owner.fields(mila.browser.post(mine + "/publish", null))).as("nothing is wanted yet").containsExactly("categories");
+        mila.want(id, Map.of());
 
         Answer published = mila.browser.post(mine + "/publish", null);
         assertThat(published.status()).isEqualTo(200);
@@ -70,6 +73,7 @@ class MyListingsIT extends IntegrationTest {
         Owner newcomer = new Owner(port, "Luka", null);
         long id = newcomer.draft();
         newcomer.browser.patch(Owner.mine(id), newcomer.content(id, "Bicikl"));
+        newcomer.want(id, Map.of());
 
         assertThat(Owner.fields(newcomer.browser.post(Owner.mine(id) + "/publish", null))).containsExactly("place");
     }
@@ -143,6 +147,7 @@ class MyListingsIT extends IntegrationTest {
     void draftIsPublishedOnce() throws Exception {
         long id = mila.draft();
         mila.browser.patch(Owner.mine(id), mila.content(id, "Bicikl"));
+        mila.want(id, Map.of());
 
         List<Answer> answers = atOnce(Collections.nCopies(8, () -> mila.browser.post(Owner.mine(id) + "/publish", null)));
 

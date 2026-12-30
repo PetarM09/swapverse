@@ -45,6 +45,10 @@ public final class Browser {
         return send("PATCH", path, body, true);
     }
 
+    public Answer put(String path, Object body) {
+        return send("PUT", path, body, true);
+    }
+
     public Answer delete(String path) {
         return send("DELETE", path, null, true);
     }

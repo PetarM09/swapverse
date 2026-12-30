@@ -6,9 +6,11 @@ import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.stereotype.Repository;
 import rs.swapverse.core.listing.domain.Listing;
@@ -28,7 +30,13 @@ public interface ListingRepository extends JpaRepository<Listing, Long>, JpaSpec
     @Query("SELECT l FROM Listing l WHERE l.id = :id")
     Optional<Listing> lock(long id);
 
+    @Modifying
+    @Query("UPDATE Listing l SET l.preferencesNo = null WHERE l.id = :id")
+    void forgetPreferences(long id);
+
     Page<Listing> findAllByOwnerIdAndStatusIn(Long ownerId, Collection<ListingStatus> statuses, Pageable page);
+
+    List<Listing> findAllByOwnerIdAndStatusIn(Long ownerId, Collection<ListingStatus> statuses, Sort sort);
 
     @Query("""
             SELECT new rs.swapverse.core.listing.repo.StatusCount(l.status, count(l)) FROM Listing l

@@ -17,6 +17,7 @@ import org.hibernate.annotations.CreationTimestamp;
 import rs.swapverse.core.account.domain.Account;
 import rs.swapverse.core.account.domain.Profile;
 import rs.swapverse.core.common.domain.BaseEntity;
+import rs.swapverse.core.preference.domain.PreferenceSet;
 
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
@@ -52,6 +53,17 @@ public class Listing extends BaseEntity {
     @JoinColumn(name = "id", referencedColumnName = "listing_id", insertable = false, updatable = false)
     @JoinColumn(name = "current_version", referencedColumnName = "version_no", insertable = false, updatable = false)
     private ListingVersion version;
+
+    /** Which version of the preferences holds now; null for a draft without any. */
+    @Setter
+    @Column(name = "current_preferences")
+    private Integer preferencesNo;
+
+    /** Read by its number, like the version. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "id", referencedColumnName = "listing_id", insertable = false, updatable = false)
+    @JoinColumn(name = "current_preferences", referencedColumnName = "version_no", insertable = false, updatable = false)
+    private PreferenceSet preferences;
 
     public Listing(Account owner) {
         this.owner = owner;

@@ -22,10 +22,7 @@ import rs.swapverse.core.account.repo.AccountRepository;
 import rs.swapverse.core.account.repo.ProfileRepository;
 import rs.swapverse.core.category.domain.Category;
 import rs.swapverse.core.category.repo.CategoryRepository;
-import rs.swapverse.core.common.exception.ApiException;
-import rs.swapverse.core.common.exception.ConflictException;
 import rs.swapverse.core.common.exception.FieldProblem;
-import rs.swapverse.core.common.exception.NotFoundException;
 import rs.swapverse.core.common.exception.ValidationException;
 import rs.swapverse.core.listing.domain.Listing;
 import rs.swapverse.core.listing.domain.ListingContent;
@@ -43,6 +40,7 @@ import rs.swapverse.core.listing.web.MyListingResponse;
 import rs.swapverse.core.listing.web.NewVersionRequest;
 import rs.swapverse.core.photo.PhotoService;
 import rs.swapverse.core.photo.web.PhotoResponse;
+import rs.swapverse.core.preference.PreferenceService;
 
 /** What an owner can do with a listing. Each change first locks the listing and then checks its status. */
 @Service
@@ -58,6 +56,8 @@ public class MyListingService {
     private final AccountRepository accounts;
     private final ProfileRepository profiles;
     private final PhotoService photos;
+    private final PreferenceService preferences;
+    private final OwnListings ownListings;
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public MyListingPageResponse list(long owner, Set<ListingStatus> statuses, int page, int size) {
@@ -66,19 +66,18 @@ public class MyListingService {
         Map<Long, ListingDraft> draftsById = drafts.findAllById(found.map(Listing::getId)).stream()
                 .collect(Collectors.toMap(ListingDraft::getListingId, Function.identity()));
         List<MyListingResponse> items = found.stream().map(listing -> listing.getStatus() == ListingStatus.DRAFT
-                ? MyListingResponse.of(listing, draftsById.get(listing.getId()))
-                : MyListingResponse.of(listing, listing.getVersion())).toList();
+                ? response(listing, draftsById.get(listing.getId())) : response(listing, listing.getVersion())).toList();
         return new MyListingPageResponse(items, page, size, found.getTotalElements(), countByStatus(owner));
     }
 
     @Transactional(readOnly = true)
     public MyListingResponse get(long owner, long id) {
-        return response(find(owner, id));
+        return response(ownListings.find(owner, id));
     }
 
     @Transactional(readOnly = true)
     public List<ListingVersionResponse> versions(long owner, long id) {
-        find(owner, id);
+        ownListings.find(owner, id);
         return versions.findAllOfListing(id).stream().map(ListingVersionResponse::of).toList();
     }
 
@@ -90,48 +89,52 @@ public class MyListingService {
 
     @Transactional
     public MyListingResponse changeDraft(long owner, long id, ChangeDraftRequest change) {
-        Listing listing = locked(owner, id, EnumSet.of(ListingStatus.DRAFT));
+        Listing listing = ownListings.lock(owner, id, EnumSet.of(ListingStatus.DRAFT));
         return fill(listing, draft(id), change);
     }
 
     @Transactional
     public void deleteDraft(long owner, long id) {
-        Listing listing = locked(owner, id, EnumSet.of(ListingStatus.DRAFT));
+        Listing listing = ownListings.lock(owner, id, EnumSet.of(ListingStatus.DRAFT));
         photos.deleteAll(id);
+        preferences.delete(listing);
         drafts.delete(draft(id));
         listings.delete(listing);
     }
 
     @Transactional
     public MyListingResponse publish(long owner, long id) {
-        Listing listing = locked(owner, id, EnumSet.of(ListingStatus.DRAFT));
+        Listing listing = ownListings.lock(owner, id, EnumSet.of(ListingStatus.DRAFT));
         ListingDraft draft = draft(id);
         ListingContent content = draft.content();
         List<FieldProblem> missing = missing(content);
         if (profiles.findById(owner).map(profile -> profile.getPlace() == null).orElse(true)) {
             missing.add(new FieldProblem("place", "Izaberi svoj deo grada u profilu"));
         }
+        if (listing.getPreferences() == null || listing.getPreferences().getCategories().isEmpty()) {
+            missing.add(new FieldProblem("categories", "Dodaj bar jednu kategoriju koju tražiš"));
+        }
         refuse(missing);
         ListingVersion first = saveVersion(listing, 1, content);
         listing.publish(first, Instant.now().truncatedTo(ChronoUnit.MICROS));
         drafts.delete(draft);
-        return MyListingResponse.of(listing, first);
+        return response(listing, first);
     }
 
     @Transactional
     public MyListingResponse addVersion(long owner, long id, NewVersionRequest change) {
-        Listing listing = locked(owner, id, CHANGEABLE);
+        Listing listing = ownListings.lock(owner, id, CHANGEABLE);
         if (!listing.getVersionNo().equals(change.basedOn())) {
-            throw changed(listing.getStatus());
+            throw OwnListings.changed(listing.getStatus());
         }
         ListingContent content = change.content();
         refuse(missing(content));
         if (content.equals(listing.getVersion().content())) {
-            return MyListingResponse.of(listing, listing.getVersion());
+            return response(listing, listing.getVersion());
         }
         ListingVersion next = saveVersion(listing, listing.getVersionNo() + 1, content);
         listing.show(next);
-        return MyListingResponse.of(listing, next);
+        return response(listing, next);
     }
 
     @Transactional
@@ -151,29 +154,17 @@ public class MyListingService {
 
     /** Not a transaction, because making the smaller pictures takes a while. */
     public PhotoResponse addPhoto(long owner, long id, byte[] bytes) {
-        ListingStatus status = find(owner, id).getStatus();
+        ListingStatus status = ownListings.find(owner, id).getStatus();
         if (status == ListingStatus.TRADED || status == ListingStatus.WITHDRAWN) {
-            throw changed(status);
+            throw OwnListings.changed(status);
         }
         return PhotoResponse.of(photos.add(id, bytes));
     }
 
     private MyListingResponse move(long owner, long id, Set<ListingStatus> from, ListingStatus to) {
-        Listing listing = locked(owner, id, from);
+        Listing listing = ownListings.lock(owner, id, from);
         listing.setStatus(to);
-        return MyListingResponse.of(listing, listing.getVersion());
-    }
-
-    private Listing find(long owner, long id) {
-        return listings.findByIdAndOwnerId(id, owner).orElseThrow(MyListingService::notFound);
-    }
-
-    private Listing locked(long owner, long id, Set<ListingStatus> allowed) {
-        Listing listing = listings.lock(id, owner).orElseThrow(MyListingService::notFound);
-        if (!allowed.contains(listing.getStatus())) {
-            throw changed(listing.getStatus());
-        }
-        return listing;
+        return response(listing, listing.getVersion());
     }
 
     private ListingDraft draft(long id) {
@@ -181,15 +172,23 @@ public class MyListingService {
     }
 
     private MyListingResponse response(Listing listing) {
-        return listing.getStatus() == ListingStatus.DRAFT ? MyListingResponse.of(listing, draft(listing.getId()))
-                : MyListingResponse.of(listing, listing.getVersion());
+        return listing.getStatus() == ListingStatus.DRAFT ? response(listing, draft(listing.getId()))
+                : response(listing, listing.getVersion());
+    }
+
+    private MyListingResponse response(Listing listing, ListingDraft draft) {
+        return MyListingResponse.of(listing, draft, preferences.of(listing));
+    }
+
+    private MyListingResponse response(Listing listing, ListingVersion version) {
+        return MyListingResponse.of(listing, version, preferences.of(listing));
     }
 
     private MyListingResponse fill(Listing listing, ListingDraft draft, ChangeDraftRequest change) {
         ListingContent content = change.over(draft.content());
         draft.fill(content, checkedCategory(listing.getId(), content));
         drafts.flush();
-        return MyListingResponse.of(listing, draft);
+        return response(listing, draft);
     }
 
     private ListingVersion saveVersion(Listing listing, int number, ListingContent content) {
@@ -254,14 +253,5 @@ public class MyListingService {
         if (!problems.isEmpty()) {
             throw new ValidationException(problems);
         }
-    }
-
-    private static ApiException notFound() {
-        return new NotFoundException("Taj oglas ne postoji");
-    }
-
-    private static ApiException changed(ListingStatus status) {
-        return new ConflictException("LISTING_CHANGED", "Oglas se u međuvremenu promenio, osveži stranu")
-                .with("listingStatus", status);
     }
 }
