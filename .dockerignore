@@ -11,6 +11,8 @@ data/
 core/data/
 db/
 docs/
+frontend/
+sample-data/
 scripts/
 Dockerfile
 compose.yaml
