@@ -55,6 +55,17 @@ class CompatibilityRulesTest {
     }
 
     @Test
+    @DisplayName("A damaged item is offered only to an owner who asked for damaged ones")
+    void damagedOnlyWhenAsked() {
+        Offer damaged = offer(10, Condition.DAMAGED, 50_000);
+        Wish used = new Wish(Set.of(10), Condition.USED, 10_000, 50, Set.of());
+        Wish anyCondition = new Wish(Set.of(10), Condition.DAMAGED, 10_000, 50, Set.of());
+
+        assertTrue(CompatibilityRules.level(damaged, RECEIVER, used, PARENT).isEmpty());
+        assertEquals(Optional.of(3), CompatibilityRules.level(damaged, RECEIVER, anyCondition, PARENT));
+    }
+
+    @Test
     @DisplayName("Distance limits exchanges in person, but not when both sides use a courier")
     void courierIgnoresDistance() {
         Offer far = new Offer(200, 2, 10, Condition.GOOD, 50_000, 43.3, 21.9, false); // about 200 km away

@@ -9,8 +9,9 @@ import rs.swapverse.graph.Graph;
  * Rules for edge {@code a -> b}: does the owner of {@code b} accept {@code a}, and how good is it.
  *
  * The edge exists if a's category was asked for (a related one only if the owner allows it), its
- * condition is at most one step below the wanted one, the extra cash fits the limit, the owners are
- * close enough or both use a courier, and the owner did not turn a down before. Level 3 means the
+ * condition is at most one step below the wanted one (a damaged item only if damaged ones were asked
+ * for), the extra cash fits the limit, the owners are close enough or both use a courier, and the
+ * owner did not turn a down before. Level 3 means the
  * wanted condition and about the same value, 2 means one of the two is missing, 1 both. A related
  * category is always level 1.
  *
@@ -33,9 +34,11 @@ public final class CompatibilityRules {
         boolean relatedCategory = receiverWish.acceptRelated() && parent != null
                 && receiverWish.categories().stream().anyMatch(c -> parent.equals(parentOf.get(c)));
         int conditionGap = a.condition().stepsBelow(receiverWish.minCondition());
+        boolean unwantedDamage = a.condition() == Condition.DAMAGED && conditionGap > 0;
         long cash = a.valueMinor() - b.valueMinor();
         if (!(exactCategory || relatedCategory)
                 || conditionGap > 1
+                || unwantedDamage
                 || cash > receiverWish.maxCashMinor()
                 || !reachable(a, b, receiverWish)) {
             return Optional.empty();
