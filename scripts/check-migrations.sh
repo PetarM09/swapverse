@@ -5,7 +5,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-EXPECTED_TABLES="${EXPECTED_TABLES:-26}"
+EXPECTED_TABLES="${EXPECTED_TABLES:-30}"
 
 existing=$(psql -v ON_ERROR_STOP=1 -Atc "select count(*) from information_schema.tables where table_schema = 'public'")
 if [[ "$existing" != "0" ]]; then
