@@ -53,7 +53,7 @@ class MigrationIT {
     @Test
     void anOfferIsDeclinedOncePerVersionOfAListing() {
         migrateTo("latest");
-        db.sql("INSERT INTO app_user(email, password_hash, display_name) VALUES ('a@example.com', 'x', 'A')").update();
+        db.sql("INSERT INTO app_user(email, password_hash, first_name, last_name) VALUES ('a@example.com', 'x', 'A', 'B')").update();
         db.sql("INSERT INTO category(name, slug) VALUES ('Books', 'books')").update();
         listing("USED");
         listing("NEW");
@@ -67,6 +67,23 @@ class MigrationIT {
         assertThatThrownBy(() -> db.sql(decline).params(1, 1).update())
                 .as("own listing").isInstanceOf(DataIntegrityViolationException.class);
         assertThatThrownBy(() -> listing("FAIR")).isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void v004SplitsTheNameAndKeepsTheProfile() {
+        migrateTo("003");
+        db.sql("""
+                INSERT INTO app_user(email, password_hash, display_name)
+                VALUES ('a@example.com', 'x', ' Ana Marija  Kovač '), ('b@example.com', 'x', 'Luka')""").update();
+        db.sql("INSERT INTO user_profile(user_id, city, bio) VALUES (1, 'Niš', 'Books')").update();
+
+        migrateTo("latest");
+
+        assertThat(db.sql("SELECT first_name || '|' || last_name FROM app_user ORDER BY id").query(String.class).list())
+                .containsExactly("Ana|Marija  Kovač", "Luka|");
+        assertThat(db.sql("SELECT bio FROM user_profile").query(String.class).single()).isEqualTo("Books");
+        assertThat(db.sql("SELECT count(*) FROM place WHERE city = 'Novi Sad' AND name IN ('Novi Sad', 'Grbavica')")
+                .query(Integer.class).single()).isEqualTo(2);
     }
 
     private void migrateTo(String version) {

@@ -12,32 +12,16 @@ import org.springframework.amqp.core.TopicExchange;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.context.annotation.Bean;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.postgresql.PostgreSQLContainer;
-import org.testcontainers.rabbitmq.RabbitMQContainer;
 import rs.swapverse.core.probe.ProbeResult;
 import rs.swapverse.core.probe.ProbeService;
 import rs.swapverse.messages.ProbeAnswered;
 import rs.swapverse.messages.ProbeRequested;
 import rs.swapverse.messages.Topology;
 
-@SpringBootTest
-@Testcontainers(disabledWithoutDocker = true)
-class CoreServiceIT {
-    @Container
-    @ServiceConnection
-    private static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:17");
-
-    @Container
-    @ServiceConnection
-    private static final RabbitMQContainer RABBIT = new RabbitMQContainer("rabbitmq:4-management-alpine");
-
+class CoreServiceIT extends IntegrationTest {
     private static final AtomicBoolean NOTIFICATION_IS_UP = new AtomicBoolean(true);
 
     @Autowired
@@ -48,7 +32,7 @@ class CoreServiceIT {
     @Test
     void flywayAppliesAllMigrationsAtStart() {
         assertThat(db.sql("SELECT version FROM flyway_schema_history WHERE success ORDER BY installed_rank")
-                .query(String.class).list()).containsExactly("001", "002", "003");
+                .query(String.class).list()).containsExactly("001", "002", "003", "004", "005");
     }
 
     @Test

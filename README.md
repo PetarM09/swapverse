@@ -6,7 +6,7 @@
 
 SWAPVERSE modeluje tržište razmene kao usmereni težinski graf: čvor je oglas, grana `a → b` znači da vlasnik oglasa `b` prihvata predmet iz oglasa `a`. Sistem traži zatvorene cikluse razmene dužine 2..K u kojima nijedan korisnik ne učestvuje dvaput, a zatim bira skup ciklusa bez konflikta po korisnicima (cycle packing).
 
-> **Status (v0.1):** motor uparivanja je gotov, a tri servisa su postavljena i povezana, ali još nemaju funkcije za korisnike. Nalozi, oglasi, predlozi i frontend su sledeći (vidi [Kanban](https://github.com/users/PetarM09/projects/7)).
+> **Status (v0.1):** motor uparivanja je gotov, a tri servisa su postavljena i povezana, a u `core` rade nalozi: registracija, prijava i profil. Oglasi, predlozi i frontend su sledeći (vidi [Kanban](https://github.com/users/PetarM09/projects/7)).
 
 ## Struktura repozitorijuma
 
@@ -20,6 +20,7 @@ SWAPVERSE modeluje tržište razmene kao usmereni težinski graf: čvor je oglas
 | `notification/` | Servis za mejlove i podsetnike, sa svojom bazom |
 | `messages/` | Poruke koje servisi razmenjuju preko RabbitMQ-a |
 | `Dockerfile`, `compose.yaml` | Slike servisa i pokretanje cele platforme |
+| `frontend/packages/api/` | `openapi.yaml`, dogovor između veba i servera; test proverava da ga `core` tačno prati |
 | `db/init/` | Pravi baze i korisnike za servise pri prvom pokretanju |
 | `db/neo4j/` | Opciona Cypher projekcija za eksperiment (nije pokretana) |
 | `docs/` | Model baze, ERD, algoritamski dizajn, backlog i Kanban pravila |
@@ -27,7 +28,7 @@ SWAPVERSE modeluje tržište razmene kao usmereni težinski graf: čvor je oglas
 | `.github/` | CI workflow, šabloni za issue i pull request |
 | `pom.xml`, `mvnw` | Maven parent projekat i Maven Wrapper (nije potrebna lokalna instalacija Maven-a) |
 
-Planirani modul: `frontend/` (React + TypeScript).
+Planiran je i ostatak foldera `frontend/` (React + TypeScript).
 
 ## Preduslovi
 
@@ -85,7 +86,7 @@ Kad se servisi pokreću iz razvojnog okruženja, dovoljna je infrastruktura: `do
 
 ## Migracije
 
-Svaki servis sa bazom ima svoje Flyway migracije u `src/main/resources/db/migration` i primenjuje ih pri pokretanju. Izmene šeme idu isključivo kao nove migracije (`V004__...sql`), nikada izmenom već primenjene.
+Svaki servis sa bazom ima svoje Flyway migracije u `src/main/resources/db/migration` i primenjuje ih pri pokretanju. Izmene šeme idu isključivo kao nove migracije (`V006__...sql`), nikada izmenom već primenjene.
 
 Provera migracija servisa `core` na praznoj bazi, bez Jave (isto radi CI):
 
@@ -114,6 +115,10 @@ GitHub Actions (`.github/workflows/ci.yml`) na svaki push na `main` i svaki pull
 - [docs/database-model.md](docs/database-model.md), [docs/erd-overview.svg](docs/erd-overview.svg) — model podataka
 - [docs/backlog.md](docs/backlog.md) — backlog po fazama
 - [docs/kanban.md](docs/kanban.md) — Kanban metodologija
+
+## Podaci trećih strana
+
+Spisak mesta u `V005__places.sql` je iz [OpenStreetMap-a](https://www.openstreetmap.org/copyright), © OpenStreetMap contributors, pod licencom ODbL.
 
 ## Licenca
 
