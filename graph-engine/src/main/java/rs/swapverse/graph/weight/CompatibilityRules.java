@@ -10,7 +10,7 @@ import rs.swapverse.graph.Graph;
  *
  * The edge exists if a's category was asked for (a related one only if the owner allows it), its
  * condition is at most one step below the wanted one (a damaged item only if damaged ones were asked
- * for), the extra cash fits the limit, the owners are close enough or both use a courier, and the
+ * for), the cash to add or receive fits the limits, the owners are close enough or both use a courier, and the
  * owner did not turn a down before. Level 3 means the
  * wanted condition and about the same value, 2 means one of the two is missing, 1 both. A related
  * category is always level 1.
@@ -40,6 +40,7 @@ public final class CompatibilityRules {
                 || conditionGap > 1
                 || unwantedDamage
                 || cash > receiverWish.maxCashMinor()
+                || -cash > receiverWish.maxReceiveMinor()
                 || !reachable(a, b, receiverWish)) {
             return Optional.empty();
         }
