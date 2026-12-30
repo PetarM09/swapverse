@@ -15,6 +15,7 @@
 ```mermaid
 erDiagram
     APP_USER ||--o| USER_PROFILE : has
+    PLACE ||--o{ USER_PROFILE : located
     APP_USER ||--o{ LISTING : owns
     CATEGORY ||--o{ CATEGORY : parent
     CATEGORY ||--o{ LISTING_VERSION : categorizes
@@ -56,8 +57,11 @@ Outbox događaj je generički zapis sa identifikatorom agregata, bez polimorfnog
 ## Rečnik podataka
 | Tabela | Odgovornost / ključ |
 |---|---|
-| app_user | Identitet, hash lozinke, uloga, status; id, jedinstven email bez obzira na veličinu slova |
-| user_profile | Profil i približna lokacija; user_id |
+| app_user | Ime i prezime, hash lozinke, uloga, status; id, jedinstven email bez obzira na veličinu slova |
+| user_profile | Opis, deo grada i najveća udaljenost; user_id |
+| place | Gradovi, opštine i njihovi delovi, sa koordinatama centra; id, jedinstven par grad + naziv |
+| sign_in_attempt | Pogrešne prijave i do kada adresa čeka; email, i kad nalog ne postoji |
+| spring_session, spring_session_attributes | Otvorene prijave (Spring Session); `principal_name` je `app_user.id` |
 | category | Hijerarhija kategorija; id i jedinstven slug |
 | listing | Stabilan oglas, vlasnik i status; id |
 | listing_version | Naziv, stanje, procena vrednosti, atributi; listing_id + version_no |
@@ -96,6 +100,13 @@ Outbox događaj je generički zapis sa identifikatorom agregata, bez polimorfnog
 7. Review samo za realizovanu razmenu. Pristup samo ovlašćenim učesnicima. Ne čuvati lozinke/token-e u audit/outbox payload-u. Kategorije ne smeju imati cikličnu hijerarhiju.
 8. Neo4j projekcija je eventualno konzistentna. Pre rezervacije obavezno ponovo proveriti autoritativne podatke u PostgreSQL-u. Događaji idempotentni, uz redosled i verziju agregata.
 
+## Nalozi i prijava
+- Lozinka se čuva samo kao bcrypt hash. Dozvoljeno je od 12 znakova do 72 bajta, jer bcrypt ostatak ne gleda.
+- Prijava je u bazi, a u pregledaču je samo kolačić `SESSION` koji skripte ne vide. Zato je restart servisa ne prekida, a `core` može da radi u više primeraka. Sesija čuva samo broj naloga; uloga i status se čitaju pri svakom zahtevu, pa zaustavljen nalog odmah gubi pristup.
+- Uz „Zapamti me" sesija traje dok osoba ne izostane 30 dana, a bez toga do zatvaranja pregledača ili 12 sati bez zahteva.
+- Pet pogrešnih pokušaja blokira adresu na 15 minuta. Pokušaj se broji pre provere lozinke, pa slanje mnogo zahteva odjednom ne zaobilazi granicu. Odgovor je isti i kad nalog ne postoji. Mana je što neko može namerno da zaključa tuđu adresu; već otvorene prijave to ne prekida.
+- Svaki zahtev osim čitanja mora da nosi CSRF token u zaglavlju `X-XSRF-TOKEN`.
+
 ## Migracije
 Migracije servisa `core` su u `core/src/main/resources/db/migration`, a primenjuje ih Flyway pri pokretanju servisa. Dalje izmene idu kao nove migracije; ne prepravljati već primenjene.
 
@@ -104,8 +115,12 @@ Migracije servisa `core` su u `core/src/main/resources/db/migration`, a primenju
 | V001 | početna šema, 25 tabela |
 | V002 | status PAUSED, više aktivnih rezervacija po korisniku, id razmene dodeljuje motor |
 | V003 | usklađuje šemu sa motorom (ispod) i izbacuje `notification`, koja prelazi u bazu servisa `notification` |
+| V004 | nalozi: ime i prezime odvojeno, mesto iz spiska umesto slobodnog teksta i koordinata, sesije, pogrešne prijave |
+| V005 | 1.107 mesta u 145 gradova i opština |
 
 Servisi ne dele bazu. U bazi servisa `notification` je `user_id` običan broj iz servisa `core`, bez stranog ključa.
+
+**Mesta** su iz OpenStreetMap-a (© OpenStreetMap contributors, licenca ODbL), stanje od 30.12.2026. Pripadnost gradu ili opštini uzeta je iz zvaničnih granica u istom izvoru. Spisak pokriva centralnu Srbiju i Vojvodinu, jer su takve granice u izvoru. Lokacija osobe je centar izabranog dela grada, tačna adresa se nigde ne traži.
 
 ## Kako se motor čita iz šeme
 | Motor | Šema posle V003 |
