@@ -82,6 +82,31 @@ class MarketStateTest {
         assertArrayEquals(new int[] {2, 3}, market.incoming(1));
     }
 
+    @Test
+    @DisplayName("A favourite outside the wanted categories is offered first, also when it comes to the market later")
+    void favouriteAddedLater() {
+        Offer guitar = new Offer(9, 9, 20, Condition.DAMAGED, 52_000, 44.8, 20.46);
+        MarketState market = new MarketState(Map.of(10, 1, 20, 2), 2);
+        market.add(bike(1, 50_000), new Wish(Set.of(10), Condition.GOOD, 10_000, 30, Set.of(9)));
+        market.add(bike(2, 50_500), WANTS_BIKE);
+        assertArrayEquals(new int[] {2}, market.incoming(1));
+
+        market.add(guitar, WANTS_BIKE);
+        assertArrayEquals(new int[] {9, 2}, market.incoming(1));
+        assertEquals(3, market.level(9, 1));
+        assertEquals(Set.of(1), market.outgoing(9));
+
+        market.pause(9);
+        assertArrayEquals(new int[] {2}, market.incoming(1));
+        market.resume(9);
+        assertArrayEquals(new int[] {9, 2}, market.incoming(1));
+
+        market.remove(1);
+        market.pause(9);
+        market.resume(9);
+        assertEquals(Set.of(), market.outgoing(9));
+    }
+
     private static MarketState rebuilt(List<Offer> offers) {
         Map<Integer, Wish> wishes = new HashMap<>();
         offers.forEach(o -> wishes.put(o.listingId(), WANTS_BIKE));

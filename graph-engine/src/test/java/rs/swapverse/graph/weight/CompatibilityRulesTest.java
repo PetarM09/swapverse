@@ -76,6 +76,19 @@ class CompatibilityRulesTest {
     }
 
     @Test
+    @DisplayName("A favourite is a perfect fit in any category and condition, but cash and distance limits still hold")
+    void favouriteIgnoresCategoryAndCondition() {
+        Wish wish = new Wish(Set.of(10), Condition.NEW, 10_000, 4_000, 50, Set.of(200), false, Set.of());
+        Offer far = new Offer(200, 2, 20, Condition.DAMAGED, 50_000, 43.3, 21.9);
+
+        assertEquals(Optional.of(3), CompatibilityRules.level(offer(20, Condition.DAMAGED, 60_000), RECEIVER, wish, PARENT));
+        assertTrue(CompatibilityRules.level(offer(20, Condition.DAMAGED, 60_001), RECEIVER, wish, PARENT).isEmpty());
+        assertTrue(CompatibilityRules.level(offer(20, Condition.DAMAGED, 45_999), RECEIVER, wish, PARENT).isEmpty());
+        assertTrue(CompatibilityRules.level(far, RECEIVER, wish, PARENT).isEmpty());
+        assertTrue(CompatibilityRules.level(offer(20, Condition.DAMAGED, 50_000), RECEIVER, wish.withDeclined(200), PARENT).isEmpty());
+    }
+
+    @Test
     @DisplayName("Distance limits exchanges in person, but not when both sides use a courier")
     void courierIgnoresDistance() {
         Offer far = new Offer(200, 2, 10, Condition.GOOD, 50_000, 43.3, 21.9, false); // about 200 km away

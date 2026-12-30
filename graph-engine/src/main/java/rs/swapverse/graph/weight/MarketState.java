@@ -38,6 +38,8 @@ public final class MarketState {
     // receivers by wanted category and map cell, and those that accept an offer from anywhere
     private final Map<CellKey, Set<Integer>> receiversByCell = new HashMap<>();
     private final Map<AnywhereKey, Set<Integer>> receiversAnywhere = new HashMap<>();
+    // listing, on the market or not -> receivers that have it among their favourites
+    private final Map<Integer, Set<Integer>> favouriteOf = new HashMap<>();
     private final Set<Integer> fresh = new LinkedHashSet<>();
     // receiver -> offers that newly became one of its best
     private final Map<Integer, Set<Integer>> freshEdges = new LinkedHashMap<>();
@@ -334,7 +336,7 @@ public final class MarketState {
     }
 
     private Set<Integer> candidateReceivers(Offer x) {
-        Set<Integer> out = new HashSet<>();
+        Set<Integer> out = new HashSet<>(favouriteOf.getOrDefault(x.listingId(), Set.of()));
         Integer parent = parentOf.get(x.categoryId());
         for (int k = 0; k < 2; k++) {
             boolean viaParent = k == 1;
@@ -368,6 +370,7 @@ public final class MarketState {
     }
 
     private void indexReceiver(Offer b, Wish wish, boolean add) {
+        wish.favourites().forEach(a -> update(favouriteOf, a, b.listingId(), add));
         Set<Integer> exact = new HashSet<>(wish.categories());
         Set<Integer> parents = new HashSet<>();
         for (int c : wish.acceptRelated() ? wish.categories() : Set.<Integer>of()) {
