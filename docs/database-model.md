@@ -113,10 +113,12 @@ Servisi ne dele bazu. U bazi servisa `notification` je `user_id` običan broj iz
 | `Condition` | `listing_version.condition_code`, isti nazivi (`FAIR` je sada `USED`) |
 | `Offer.courier` | `listing_version.courier` |
 | `Wish.minCondition` | `preference_set.min_condition`, jedno po oglasu; iz ranijih pravila po kategoriji zadržano je najstrože |
+| `Wish.maxCashMinor` | `preference_set.max_pay_minor` |
+| `Wish.maxReceiveMinor` | `preference_set.max_receive_minor`; `NULL` znači bez granice |
 | `Wish.acceptRelated` | `preference_set.accept_related` |
 | `Wish.favourites` | `preference_favourite`, uz verziju preferencija |
 | `Wish.declined` | `declined_offer`; važi samo dok je `declined_version` poslednja verzija odbijenog oglasa, pa se izmenjen oglas ponovo nudi |
-| — | `required_attributes`, `min_receive_minor`, `max_receive_minor`: motor ih ne koristi |
+| — | `required_attributes`, `min_receive_minor`: motor ih ne koristi |
 
 Tabele `graph_snapshot`, `graph_vertex` i `compatibility_edge` služe eksperimentima. Živo tržište ne upisuje grane u bazu, nego ih pri pokretanju računa iz aktivnih oglasa.
 
