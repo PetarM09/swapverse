@@ -23,7 +23,7 @@ function valueLabel({ minValue, maxValue }: Filters): string | null {
 /** What is on, each with its own way out. */
 export function ActiveFilters({ filters, onChange, onClear }: ActiveFiltersProps) {
   const tree = useCategories();
-  const { category, minCondition, maxKm, courier, postedWithin } = filters;
+  const { category, minCondition, maxKm, courier, postedWithin, offer, accepting } = filters;
   const value = valueLabel(filters);
   const active: [label: string, without: Partial<Filters>][] = [];
   if (category) {
@@ -41,6 +41,7 @@ export function ActiveFilters({ filters, onChange, onClear }: ActiveFiltersProps
       { postedWithin: undefined },
     ]);
   }
+  if (offer && accepting) active.push([sr.matches.acceptingShort, { accepting: undefined }]);
   if (active.length === 0) return null;
   return (
     <div className="mt-5 flex flex-wrap items-center gap-2">

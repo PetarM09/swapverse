@@ -12,6 +12,7 @@ import { Notice } from '../../ui/Notice';
 import { say } from '../../ui/toast';
 import { focusFirstError } from '../listing-form/focusFirstError';
 import {
+  contentOf,
   errorsOf,
   isEmpty,
   toPreferences,
@@ -24,6 +25,8 @@ import {
 import { TermsFields } from '../listing-form/TermsFields';
 import { WantsFields } from '../listing-form/WantsFields';
 import { OwnerWants } from '../listings/OwnerWants';
+import { ChangedMatches } from '../matches/ChangedMatches';
+import { MatchLine } from '../matches/WantsMatches';
 import { OwnListing } from './OwnListing';
 
 const text = sr.myListings.wantsPage;
@@ -45,6 +48,7 @@ export function WantsPage() {
 
 function EditWants({ listing }: { listing: MyListing }) {
   const { id, title, wants, courier, valueMinor } = listing;
+  const item = contentOf(listing);
   usePageTitle(text.title);
   const navigate = useNavigate();
   const ref = useRef<HTMLFormElement>(null);
@@ -55,7 +59,14 @@ function EditWants({ listing }: { listing: MyListing }) {
     onSuccess: async () => {
       say(sr.myListings.saved);
       await navigate(`/my/listings/${id}`);
-      void refresh('getMyListing', 'myListings', 'findListings', 'getListing', 'wishOptions');
+      void refresh(
+        'getMyListing',
+        'myListings',
+        'findListings',
+        'getListing',
+        'wishOptions',
+        'getMatches',
+      );
     },
     onError: (problem) => {
       setErrors(errorsOf(problem));
@@ -105,6 +116,7 @@ function EditWants({ listing }: { listing: MyListing }) {
             <WantsFields {...fields} />
             <TermsFields {...fields} valueMinor={valueMinor ?? 0} courier={courier} />
           </div>
+          <MatchLine id={id} content={item} wants={form} limits />
           <div className="mt-10 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
             <LinkButton to={`/my/listings/${id}`} variant="outline" size="lg">
               {sr.common.cancel}
@@ -115,6 +127,7 @@ function EditWants({ listing }: { listing: MyListing }) {
           </div>
         </form>
         <aside className="hidden xl:block">
+          <ChangedMatches id={id} form={form} content={item} />
           <p className="mb-3 text-small text-mute">{sr.wizard.preview}</p>
           <OwnerWants wants={toPreferences(form)} courier={courier} />
         </aside>

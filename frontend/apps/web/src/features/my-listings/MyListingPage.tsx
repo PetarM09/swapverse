@@ -16,6 +16,7 @@ import { StatusBadge } from '../../ui/StatusBadge';
 import { useCategories, wantedRows } from '../categories/categories';
 import { CategoryIcon } from '../categories/CategoryIcon';
 import { Gallery } from '../listings/Gallery';
+import { ListingMatches } from '../matches/ListingMatches';
 import { continuePath } from '../new-listing/steps';
 import { OwnListing } from './OwnListing';
 import { useListingActions } from './useListingActions';
@@ -66,6 +67,7 @@ function Details({ listing }: { listing: MyListing }) {
             </Notice>
           )}
           <div className="mt-8 grid items-start gap-5 xl:grid-cols-2">
+            {(changeable || status === 'RESERVED') && <ListingMatches listingId={listing.id} />}
             <Wants listing={listing} changeable={changeable} />
             <Wishes listingId={listing.id} />
           </div>

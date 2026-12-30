@@ -57,7 +57,14 @@ function EditForm({ listing, version }: { listing: MyListing; version: number })
     onSuccess: async () => {
       say(sr.myListings.saved);
       await navigate(`/my/listings/${id}`);
-      void refresh('getMyListing', 'myListings', 'listVersions', 'findListings', 'getListing');
+      void refresh(
+        'getMyListing',
+        'myListings',
+        'listVersions',
+        'findListings',
+        'getListing',
+        'getMatches',
+      );
       void refresh('wishOptions');
     },
     onError: (problem) => {

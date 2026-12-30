@@ -37,6 +37,7 @@ import { TermsFields } from '../listing-form/TermsFields';
 import { ValueFields } from '../listing-form/ValueFields';
 import { WantsFields } from '../listing-form/WantsFields';
 import { OwnerWants } from '../listings/OwnerWants';
+import { MatchLine, TermsMatches, WantsMatches } from '../matches/WantsMatches';
 import { Review } from './Review';
 import { STEPS, stepErrors, stepPath, type Step } from './steps';
 import { Tips } from './Tips';
@@ -157,6 +158,11 @@ export function Wizard({ step, draft, wishFor }: WizardProps) {
           </>
         ) : (
           <>
+            {step === 'wants' ? (
+              <WantsMatches id={draft?.id} content={content} wants={wants} />
+            ) : (
+              <TermsMatches id={draft?.id} content={content} wants={wants} />
+            )}
             <p className="mb-3 text-small text-mute">{text.preview}</p>
             <OwnerWants wants={toPreferences(wants)} courier={content.courier} />
           </>
@@ -192,6 +198,9 @@ export function Wizard({ step, draft, wishFor }: WizardProps) {
               courier={content.courier}
               onCourier={(courier) => setContent((current) => ({ ...current, courier }))}
             />
+          )}
+          {(step === 'wants' || step === 'terms') && (
+            <MatchLine id={draft?.id} content={content} wants={wants} limits={step === 'terms'} />
           )}
         </div>
         <div className="sticky bottom-0 z-10 mt-auto flex gap-3 border-t border-line bg-white pt-5 pb-6 sm:justify-between lg:pb-10">

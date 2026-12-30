@@ -10,6 +10,8 @@ export type Filters = Omit<NonNullable<FindListingsData['query']>, 'page' | 'siz
   nearName?: string;
 };
 
+const SORTS = ['NEAREST', 'BEST'] as const;
+
 const number = (params: URLSearchParams, name: string, min: number, max: number) => {
   const text = params.get(name);
   const value = Number(text);
@@ -30,7 +32,9 @@ export function readFilters(params: URLSearchParams): Filters {
     maxKm: number(params, 'maxKm', 1, 500),
     courier: params.get('courier') === 'true' || undefined,
     postedWithin: number(params, 'postedWithin', 1, 365),
-    sort: params.get('sort') === 'NEAREST' ? 'NEAREST' : undefined,
+    offer: number(params, 'offer', 1, 1e9),
+    accepting: params.get('accepting') === 'true' || undefined,
+    sort: SORTS.find((sort) => sort === params.get('sort')),
     page: number(params, 'page', 0, 100_000) ?? 0,
   };
 }
@@ -51,13 +55,22 @@ export function writeFilters(filters: Partial<Filters>): string {
   return params.size > 0 ? `?${params}` : '';
 }
 
-/** For the server. A limit or an order by distance makes sense only with a place to measure from. */
-export function toQuery(filters: Filters, hasPlace: boolean): FindListingsData['query'] {
-  const measured = hasPlace || filters.near !== undefined;
+type Person = { hasPlace: boolean; signedIn: boolean };
+
+/**
+ * For the server. A limit or an order by distance makes sense only with a place to measure from, and
+ * comparing only with a listing of the person.
+ */
+export function toQuery(filters: Filters, person: Person): FindListingsData['query'] {
+  const measured = person.hasPlace || filters.near !== undefined;
+  const offer = person.signedIn ? filters.offer : undefined;
+  const possible = filters.sort === 'BEST' ? offer !== undefined : measured;
   const query: Filters = {
     ...filters,
     maxKm: measured ? filters.maxKm : undefined,
-    sort: measured ? filters.sort : undefined,
+    offer,
+    accepting: offer === undefined ? undefined : filters.accepting,
+    sort: possible ? filters.sort : undefined,
   };
   delete query.nearName;
   return { ...query, size: PAGE_SIZE };

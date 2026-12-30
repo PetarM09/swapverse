@@ -7,6 +7,7 @@ import type {
   Photo,
   Preferences,
   PreferencesChange,
+  PreferencesPreview,
   Problem,
 } from '@swapverse/api';
 import { formatDinars, parseDinars } from '@swapverse/domain';
@@ -109,6 +110,24 @@ export const toPreferencesChange = (
   ...toPreferences(form),
   basedOn,
   categories: form.categories.map(({ slug }) => slug),
+});
+
+/** To see what would fit. The limits are left out until a person gets to choose them. */
+export const toPreview = (
+  form: WantsForm,
+  content: ContentForm,
+  limits: boolean,
+): PreferencesPreview => ({
+  categories: form.categories.map(({ slug }) => slug),
+  acceptRelated: form.acceptRelated,
+  minCondition: form.minCondition,
+  valueMinor: parseDinars(content.value) || null,
+  courier: content.courier,
+  ...(limits && {
+    maxPayMinor: parseDinars(form.maxPay) ?? 0,
+    maxReceiveMinor: parseDinars(form.maxReceive),
+    maxDistanceKm: form.maxDistanceKm,
+  }),
 });
 
 const text = sr.wizard.missing;

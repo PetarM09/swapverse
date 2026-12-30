@@ -1,11 +1,13 @@
 import { CaretLeftIcon } from '@phosphor-icons/react';
-import type { Category } from '@swapverse/api';
+import { myListingsOptions, type Category } from '@swapverse/api';
 import { CONDITIONS, formatDinars, parseDinars, tidyDinars } from '@swapverse/domain';
 import { sr } from '@swapverse/i18n';
+import { useQuery } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
 import { useAccount } from '../../app/useAccount';
 import { Checkbox } from '../../ui/Checkbox';
 import { Chip } from '../../ui/Chip';
+import { Select } from '../../ui/Select';
 import { Slider } from '../../ui/Slider';
 import { PlaceField, placeLabel } from '../account/PlaceField';
 import { pathTo, useCategories } from '../categories/categories';
@@ -22,6 +24,7 @@ export function FilterFields({ filters, onChange }: FilterFieldsProps) {
   const place = filters.near ? filters.nearName : account?.place && placeLabel(account.place);
   return (
     <div className="flex flex-col divide-y divide-line *:py-6 *:first:pt-0">
+      {account && <OfferFilter filters={filters} onChange={onChange} />}
       <Section title={text.category}>
         <CategoryFilter slug={filters.category} onChange={(category) => onChange({ category })} />
       </Section>
@@ -112,6 +115,41 @@ export function FilterFields({ filters, onChange }: FilterFieldsProps) {
         </div>
       </Section>
     </div>
+  );
+}
+
+/** Compares everything with one of my listings; without any there is nothing to choose. */
+function OfferFilter({ filters, onChange }: FilterFieldsProps) {
+  const { data } = useQuery(myListingsOptions({ query: { status: ['ACTIVE'], size: 50 } }));
+  if (!data?.items.length) return null;
+  return (
+    <Section title={sr.matches.offer}>
+      <Select
+        label={sr.matches.offer}
+        hideLabel
+        options={[
+          { value: '', label: sr.matches.offerNothing },
+          ...data.items.map(({ id, title }) => ({ value: String(id), label: title })),
+        ]}
+        value={String(filters.offer ?? '')}
+        onChange={(id) =>
+          onChange(
+            id
+              ? { offer: Number(id), sort: 'BEST' }
+              : { offer: undefined, accepting: undefined, sort: undefined },
+          )
+        }
+      />
+      {filters.offer && (
+        <div className="mt-4 text-ui">
+          <Checkbox
+            label={sr.matches.accepting}
+            checked={filters.accepting ?? false}
+            onChange={(event) => onChange({ accepting: event.target.checked || undefined })}
+          />
+        </div>
+      )}
+    </Section>
   );
 }
 

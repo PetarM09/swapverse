@@ -1,4 +1,4 @@
-import { getMyListingOptions } from '@swapverse/api';
+import { getMatchesOptions, getMyListingOptions } from '@swapverse/api';
 import { sr } from '@swapverse/i18n';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router';
@@ -14,6 +14,7 @@ export function PublishedPage() {
   usePageTitle(text.title);
   const id = Number(useParams().id);
   const { data } = useQuery(getMyListingOptions({ path: { id } }));
+  const { data: matches } = useQuery(getMatchesOptions({ path: { id }, query: { size: 0 } }));
   return (
     <div className="flex min-h-dvh flex-col bg-navy text-white">
       <header className="flex h-16 items-center px-5 sm:px-8 lg:h-[88px] lg:px-16">
@@ -25,6 +26,7 @@ export function PublishedPage() {
         <div className="order-2 lg:order-1">
           <h1 className="t-40 lg:t-64">{text.title}</h1>
           <p className="mt-5 max-w-[440px] text-body leading-relaxed text-white/75 lg:text-lead">
+            {matches && matches.total > 0 && `${sr.matches.alreadyFits(matches.total)} `}
             {text.text}
           </p>
           <div className="mt-8 flex flex-wrap gap-3">

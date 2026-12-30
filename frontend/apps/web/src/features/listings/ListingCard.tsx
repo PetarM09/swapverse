@@ -1,4 +1,4 @@
-import { ArrowsLeftRightIcon, HeartIcon } from '@phosphor-icons/react';
+import { ArrowsLeftRightIcon, CheckCircleIcon, HeartIcon } from '@phosphor-icons/react';
 import type { ListingCard as Card } from '@swapverse/api';
 import { formatDistance, formatMoney } from '@swapverse/domain';
 import { sr } from '@swapverse/i18n';
@@ -34,6 +34,12 @@ export function ListingCard({ listing, wished, onWish }: ListingCardProps) {
         {facts.filter(Boolean).join(', ')}
       </p>
       <Wants wants={listing.wants} />
+      {listing.acceptsOffer && (
+        <p className="mt-1.5 flex items-center gap-1.5 text-note font-semibold text-ti sm:text-small">
+          <CheckCircleIcon size={15} weight="fill" className="shrink-0" aria-hidden />
+          {sr.matches.acceptsOffer}
+        </p>
+      )}
       <IconButton
         icon={HeartIcon}
         weight={wished ? 'fill' : 'regular'}

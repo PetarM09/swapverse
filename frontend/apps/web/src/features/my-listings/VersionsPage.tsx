@@ -37,7 +37,14 @@ function Versions({ listing }: { listing: MyListing }) {
     onError: (problem) =>
       sayError(problem.status === 409 ? sr.myListings.changed : sr.common.unexpectedError),
     onSettled: () =>
-      refresh('getMyListing', 'myListings', 'listVersions', 'findListings', 'getListing'),
+      refresh(
+        'getMyListing',
+        'myListings',
+        'listVersions',
+        'findListings',
+        'getListing',
+        'getMatches',
+      ),
   });
   const current = listing.version ?? 1;
   const changeable = status === 'ACTIVE' || status === 'PAUSED';

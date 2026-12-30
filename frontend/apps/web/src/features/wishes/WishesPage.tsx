@@ -62,7 +62,7 @@ function WishRow({ wish: { wanted, listingId, listingTitle, state } }: { wish: W
     ...deleteWishMutation(),
     onSuccess: () => say(text.removed),
     onError: () => sayError(sr.common.unexpectedError),
-    onSettled: () => refresh('myWishes', 'wishOptions'),
+    onSettled: () => refresh('myWishes', 'wishOptions', 'getMatches'),
   });
   const gone = state === 'GONE';
   const facts = [

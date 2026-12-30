@@ -65,7 +65,7 @@ function Options({ wantedId, onDone }: { wantedId: number; onDone: () => void })
     ...addWishMutation(),
     onSuccess: () => {
       say(text.saved(chosen.length));
-      void refresh('myWishes', 'wishOptions', 'getMyListing');
+      void refresh('myWishes', 'wishOptions', 'getMyListing', 'getMatches');
       onDone();
     },
     onError: () => void refresh('wishOptions'),

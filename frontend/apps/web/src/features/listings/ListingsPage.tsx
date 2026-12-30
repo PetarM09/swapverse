@@ -31,7 +31,9 @@ export function ListingsPage() {
   const filters = readFilters(params);
   const measured = Boolean(filters.near ?? account?.place);
   const { data, isError, isPlaceholderData, refetch } = useQuery({
-    ...findListingsOptions({ query: toQuery(filters, Boolean(account?.place)) }),
+    ...findListingsOptions({
+      query: toQuery(filters, { hasPlace: Boolean(account?.place), signedIn: Boolean(account) }),
+    }),
     enabled: !findingAccount,
     placeholderData: keepPreviousData,
   });
@@ -39,8 +41,14 @@ export function ListingsPage() {
   const show = (next: Partial<Filters>) =>
     void navigate(`/listings${writeFilters(next)}`, { preventScrollReset: true });
   const change = (patch: Partial<Filters>) => show({ ...filters, page: 0, ...patch });
-  const clear = () => show({ q: filters.q, sort: filters.sort });
+  const clear = () =>
+    show({ q: filters.q, sort: filters.sort === 'BEST' ? undefined : filters.sort });
   const total = data?.total ?? 0;
+  const sorts = [
+    ...(account && filters.offer ? [{ value: 'BEST' as const, label: sr.matches.sortBest }] : []),
+    { value: 'NEWEST' as const, label: text.sortNewest },
+    ...(measured ? [{ value: 'NEAREST' as const, label: text.sortNearest }] : []),
+  ];
 
   return (
     <div className={`${content} pt-6 lg:pt-8`}>
@@ -62,17 +70,14 @@ export function ListingsPage() {
             >
               {text.filters}
             </Button>
-            {measured && (
+            {sorts.length > 1 && (
               <Select
                 label={text.sort}
                 hideLabel
-                options={[
-                  { value: 'NEWEST', label: text.sortNewest },
-                  { value: 'NEAREST', label: text.sortNearest },
-                ]}
+                options={sorts}
                 value={filters.sort ?? 'NEWEST'}
-                onChange={(sort) => change({ sort: sort === 'NEAREST' ? sort : undefined })}
-                className="flex-1 sm:w-48 sm:flex-none"
+                onChange={(sort) => change({ sort: sort === 'NEWEST' ? undefined : sort })}
+                className="flex-1 sm:w-52 sm:flex-none"
               />
             )}
           </div>
