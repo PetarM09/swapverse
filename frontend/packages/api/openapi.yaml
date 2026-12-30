@@ -1,0 +1,325 @@
+openapi: 3.1.0
+info:
+  title: SWAPVERSE API
+  version: 0.2.0
+  description: |
+    The agreement between the web app and the `core` service. A path is written here first.
+
+    The session travels in an HttpOnly cookie. Every request except GET also needs the header
+    `X-XSRF-TOKEN` with the value of the cookie `XSRF-TOKEN`, which the server sets on the first answer.
+    Without it the answer is 403 with the code `CSRF`.
+
+    Errors are `application/problem+json`. `code` is for the program, `title` and the messages of single
+    fields are for the person and in Serbian.
+paths:
+  /api/auth/sign-up:
+    post:
+      operationId: signUp
+      summary: Creates an account and signs the person in.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SignUpRequest'
+      responses:
+        '201':
+          description: The account exists and the session is open
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Account'
+        '409':
+          description: The address already has an account, code `EMAIL_TAKEN`
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '422':
+          $ref: '#/components/responses/Invalid'
+  /api/auth/sign-in:
+    post:
+      operationId: signIn
+      summary: Starts a session. The session travels in an HttpOnly cookie.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SignInRequest'
+      responses:
+        '200':
+          description: Signed in
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Account'
+        '401':
+          description: Wrong address or password, code `BAD_CREDENTIALS`. An unknown address gets the same answer.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: The password is right, but the account is suspended, code `ACCOUNT_SUSPENDED`
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '422':
+          $ref: '#/components/responses/Invalid'
+        '429':
+          description: >-
+            No attempts left, code `TOO_MANY_ATTEMPTS`. After five wrong attempts an address waits for
+            15 minutes, and until then the right password does not help either.
+          headers:
+            Retry-After:
+              description: Seconds to wait
+              schema:
+                type: integer
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /api/auth/sign-out:
+    post:
+      operationId: signOut
+      summary: Ends the session. The answer is the same when there is none.
+      responses:
+        '204':
+          description: Signed out
+  /api/me:
+    get:
+      operationId: getMe
+      summary: The signed-in person, with what only they may see.
+      responses:
+        '200':
+          description: My profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Profile'
+        '401':
+          $ref: '#/components/responses/NotSignedIn'
+  /api/me/profile:
+    patch:
+      operationId: changeProfile
+      summary: Changes only the fields that are sent.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProfileChange'
+      responses:
+        '200':
+          description: The profile after the change
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Profile'
+        '401':
+          $ref: '#/components/responses/NotSignedIn'
+        '422':
+          $ref: '#/components/responses/Invalid'
+  /api/places:
+    get:
+      operationId: findPlaces
+      summary: Towns and their parts, for the choice of location. Works without an account.
+      parameters:
+        - name: q
+          in: query
+          description: >-
+            Every word has to be in the name of the place or of its city; accents are not needed.
+            Without it the cities and municipalities come first.
+          schema:
+            type: string
+            maxLength: 100
+        - name: page
+          in: query
+          description: Starts from 0
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+        - name: size
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 20
+      responses:
+        '200':
+          description: One page of places, best matches first
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlacePage'
+        '422':
+          $ref: '#/components/responses/Invalid'
+components:
+  responses:
+    Invalid:
+      description: Something in the request is wrong, code `INVALID`; `errors` says what
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    NotSignedIn:
+      description: There is no session, or it has ended, code `NOT_SIGNED_IN`
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+  schemas:
+    SignUpRequest:
+      type: object
+      required: [firstName, lastName, email, password, acceptsTerms]
+      properties:
+        firstName:
+          type: string
+          minLength: 1
+          maxLength: 50
+        lastName:
+          type: string
+          minLength: 1
+          maxLength: 50
+        email:
+          type: string
+          format: email
+          maxLength: 254
+        password:
+          description: At most 72 bytes in UTF-8
+          type: string
+          minLength: 12
+          maxLength: 72
+        acceptsTerms:
+          description: At least 18 years old and accepts the terms; has to be true
+          type: boolean
+    SignInRequest:
+      type: object
+      required: [email, password, remember]
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+        remember:
+          description: >-
+            If true the session lasts until 30 days without a visit. If not, it ends with the browser or
+            after 12 hours without a request.
+          type: boolean
+    Account:
+      type: object
+      required: [id, firstName, lastName, role]
+      properties:
+        id:
+          type: integer
+        firstName:
+          type: string
+        lastName:
+          type: string
+        role:
+          type: string
+          enum: [USER, ADMIN]
+    Profile:
+      type: object
+      required: [id, firstName, lastName, role, email, about, place, maxDistanceKm, joinedAt]
+      properties:
+        id:
+          type: integer
+        firstName:
+          type: string
+        lastName:
+          type: string
+        role:
+          type: string
+          enum: [USER, ADMIN]
+        email:
+          type: string
+          format: email
+        about:
+          description: Empty until the person writes something
+          type: string
+        place:
+          description: Null until it is chosen
+          oneOf:
+            - $ref: '#/components/schemas/Place'
+            - type: 'null'
+        maxDistanceKm:
+          description: Null until it is chosen
+          type: [integer, 'null']
+        joinedAt:
+          type: string
+          format: date-time
+    ProfileChange:
+      type: object
+      properties:
+        firstName:
+          type: string
+          minLength: 1
+          maxLength: 50
+        lastName:
+          type: string
+          minLength: 1
+          maxLength: 50
+        about:
+          type: string
+          maxLength: 300
+        placeId:
+          type: integer
+        maxDistanceKm:
+          type: integer
+          minimum: 1
+          maximum: 20
+    Place:
+      type: object
+      required: [id, name, city]
+      properties:
+        id:
+          type: integer
+        name:
+          description: Part of town, or the same as `city` for the whole city or municipality
+          type: string
+        city:
+          type: string
+    PlacePage:
+      type: object
+      required: [items, page, size, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Place'
+        page:
+          type: integer
+        size:
+          type: integer
+        total:
+          type: integer
+    Problem:
+      description: Every error looks like this
+      type: object
+      required: [status, title, code]
+      properties:
+        status:
+          type: integer
+        title:
+          type: string
+        code:
+          type: string
+        attemptsLeft:
+          description: Only with a wrong sign-in
+          type: integer
+        errors:
+          type: array
+          items:
+            type: object
+            required: [field, message]
+            properties:
+              field:
+                type: string
+              message:
+                type: string
