@@ -1,0 +1,14 @@
+{
+  "name": "@swapverse/domain",
+  "private": true,
+  "type": "module",
+  "exports": "./src/index.ts",
+  "scripts": {
+    "typecheck": "tsc"
+  },
+  "dependencies": {
+    "@swapverse/api": "workspace:*",
+    "@swapverse/i18n": "workspace:*",
+    "zod": "^4.6.7"
+  }
+}
