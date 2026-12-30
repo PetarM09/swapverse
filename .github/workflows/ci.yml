@@ -62,6 +62,25 @@ jobs:
       - name: Apply migrations to an empty database
         run: bash scripts/check-migrations.sh
 
+  frontend:
+    name: Web app (types, lint, tests, build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Install
+        run: corepack enable && pnpm install --frozen-lockfile
+      - name: Check
+        run: pnpm check
+      - name: Formatting
+        run: pnpm exec prettier --check .
+
   platform:
     name: Whole platform (Docker Compose)
     runs-on: ubuntu-latest
@@ -73,6 +92,26 @@ jobs:
         run: docker compose up --build --wait
       - name: Send a message through all services
         run: bash scripts/check-services.sh
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Load the sample market
+        run: node sample-data/load.mjs
+      - name: Walk through the web app in a browser
+        working-directory: frontend
+        run: |
+          corepack enable
+          pnpm install --frozen-lockfile
+          pnpm --filter @swapverse/web exec playwright install --with-deps --only-shell chromium
+          pnpm e2e
+      - name: Upload the browser report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-report
+          path: frontend/apps/web/playwright-report/
+          if-no-files-found: ignore
       - name: Show logs
         if: failure()
         run: docker compose logs --no-color

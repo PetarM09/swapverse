@@ -6,7 +6,7 @@
 
 SWAPVERSE modeluje tržište razmene kao usmereni težinski graf: čvor je oglas, grana `a → b` znači da vlasnik oglasa `b` prihvata predmet iz oglasa `a`. Sistem traži zatvorene cikluse razmene dužine 2..K u kojima nijedan korisnik ne učestvuje dvaput, a zatim bira skup ciklusa bez konflikta po korisnicima (cycle packing).
 
-> **Status (v0.1):** motor uparivanja je gotov, tri servisa su postavljena i povezana, a u `core` rade nalozi i oglasi: nacrt, slike, objava, verzije, javna pretraga, uslovi razmene i želje. Veza sa motorom, predlozi i frontend su sledeći (vidi [Kanban](https://github.com/users/PetarM09/projects/7)).
+> **Status (v0.1):** motor uparivanja je gotov, tri servisa su postavljena i povezana, a nalozi, oglasi, uslovi razmene i želje rade od veb aplikacije do baze. Veza sa motorom i predlozi su sledeći (vidi [Kanban](https://github.com/users/PetarM09/projects/7)).
 
 ## Struktura repozitorijuma
 
@@ -20,15 +20,14 @@ SWAPVERSE modeluje tržište razmene kao usmereni težinski graf: čvor je oglas
 | `notification/` | Servis za mejlove i podsetnike, sa svojom bazom |
 | `messages/` | Poruke koje servisi razmenjuju preko RabbitMQ-a |
 | `Dockerfile`, `compose.yaml` | Slike servisa i pokretanje cele platforme |
-| `frontend/packages/api/` | `openapi.yaml`, dogovor između veba i servera; test proverava da ga `core` tačno prati |
+| `frontend/` | Veb aplikacija (React, TypeScript, pnpm); raspored je opisan ispod |
+| `sample-data/` | Probno tržište: 19 ljudi i 35 oglasa u Novom Sadu, sa slikama i skriptom koja ih unosi |
 | `db/init/` | Pravi baze i korisnike za servise pri prvom pokretanju |
 | `db/neo4j/` | Opciona Cypher projekcija za eksperiment (nije pokretana) |
 | `docs/` | Model baze, ERD, algoritamski dizajn, backlog i Kanban pravila |
 | `scripts/` | Pokretanje testova, provera migracija i provera pokrenute platforme |
 | `.github/` | CI workflow, šabloni za issue i pull request |
 | `pom.xml`, `mvnw` | Maven parent projekat i Maven Wrapper (nije potrebna lokalna instalacija Maven-a) |
-
-Planiran je i ostatak foldera `frontend/` (React + TypeScript).
 
 ### Raspored paketa u servisu `core`
 
@@ -42,6 +41,19 @@ Svaka oblast (`auth`, `account`, `place`, `category`, `photo`, `listing`, `prefe
 | po potrebi | `auth/security` (sesije), `photo/storage` (slike na disku) |
 
 Zajedničko je u `common` (`domain`, `exception`, `web`), a podešavanja u `config`.
+
+### Raspored u folderu `frontend`
+
+| Putanja | Sadržaj |
+|---|---|
+| `packages/api/openapi.yaml` | Dogovor između veba i servera. Iz njega se pravi klijent, a test proverava da ga `core` tačno prati |
+| `packages/domain` | Računanje i pravila bez ekrana: novac, udaljenost, vreme, uslovi, provera unosa |
+| `packages/i18n` | Svi tekstovi aplikacije |
+| `packages/tokens` | Boje, slova i razmaci iz dizajna |
+| `apps/web/src/app` | Rute, zaglavlje i podnožje, prijava, veza sa serverom |
+| `apps/web/src/features` | Ekrani po oblastima: `home`, `account`, `categories`, `listings`, `new-listing`, `listing-form`, `my-listings`, `wishes` |
+| `apps/web/src/ui` | Dugmad, polja, prozori i ostali zajednički delovi |
+| `apps/web/e2e` | Testovi koji u pravom pregledaču prolaze kroz aplikaciju |
 
 ## Preduslovi
 
@@ -80,12 +92,13 @@ Potreban je samo Docker. Prvi put treba napraviti `.env` i u njemu zameniti sve 
 
 ```bash
 cp .env.example .env
-docker compose up --build --wait     # PostgreSQL, RabbitMQ, Mailpit i tri servisa
+docker compose up --build --wait     # PostgreSQL, RabbitMQ, Mailpit, tri servisa i veb aplikacija
 bash scripts/check-services.sh       # stanje servisa i probna poruka od core do ostalih i nazad
 ```
 
 | Šta | Adresa |
 |---|---|
+| **Veb aplikacija** | http://localhost:8089 |
 | `core` | http://localhost:8090 |
 | `matching` | http://localhost:8091 |
 | `notification` | http://localhost:8092 |
@@ -97,9 +110,32 @@ Kad se servisi pokreću iz razvojnog okruženja, dovoljna je infrastruktura: `do
 
 `docker compose down` gasi platformu i čuva podatke. Sa `-v` se brišu i baze i slike.
 
+### Probno tržište
+
+```bash
+node sample-data/load.mjs            # potreban je Node 22 ili noviji
+```
+
+Skripta kroz isti API kao i aplikacija pravi 19 ljudi i 35 oglasa. Može da se pokrene više puta i radi samo na `localhost`. Svi probni nalozi imaju lozinku `proba-proba-2026`, na primer `milica.savic@swapverse.test`. Autori fotografija su u [sample-data/AUTORI.md](sample-data/AUTORI.md).
+
+### Rad na veb aplikaciji
+
+Potrebni su Node 22 ili noviji i pokrenut `core`. Komanda `corepack enable` se pokreće samo jednom na računaru.
+
+```bash
+corepack enable
+cd frontend
+pnpm install
+pnpm dev                             # http://localhost:5173, izmene se vide odmah
+pnpm check                           # tipovi, pravila koda, testovi i build
+pnpm e2e                             # prolaz kroz pokrenutu platformu u pregledaču
+```
+
+Pre prvog `pnpm e2e` treba preuzeti pregledač: `pnpm --filter @swapverse/web exec playwright install chromium`. Ti testovi ostavljaju svoje naloge i oglase u bazi.
+
 ## Migracije
 
-Svaki servis sa bazom ima svoje Flyway migracije u `src/main/resources/db/migration` i primenjuje ih pri pokretanju. Izmene šeme idu isključivo kao nove migracije (`V009__...sql`), nikada izmenom već primenjene.
+Svaki servis sa bazom ima svoje Flyway migracije u `src/main/resources/db/migration` i primenjuje ih pri pokretanju. Izmene šeme idu isključivo kao nove migracije (`V010__...sql`), nikada izmenom već primenjene.
 
 Provera migracija servisa `core` na praznoj bazi, bez Jave (isto radi CI):
 
@@ -113,7 +149,8 @@ GitHub Actions (`.github/workflows/ci.yml`) na svaki push na `main` i svaki pull
 
 1. **Build and test** — `./mvnw verify` na Java 21: testovi motora i servisa, sa pravim PostgreSQL-om i RabbitMQ-om.
 2. **Database migrations** — primena svih migracija na praznu PostgreSQL 17 bazu i provera broja tabela.
-3. **Whole platform** — pokreće sve preko Docker Compose-a i šalje probnu poruku kroz servise.
+3. **Web app** — tipovi, pravila koda, testovi i build veb aplikacije.
+4. **Whole platform** — pokreće sve preko Docker Compose-a, šalje probnu poruku kroz servise, unosi probno tržište i u pregledaču prolazi kroz aplikaciju.
 
 ## Način rada
 
@@ -131,7 +168,7 @@ GitHub Actions (`.github/workflows/ci.yml`) na svaki push na `main` i svaki pull
 
 ## Podaci trećih strana
 
-Spisak mesta u `V005__places.sql` je iz [OpenStreetMap-a](https://www.openstreetmap.org/copyright), © OpenStreetMap contributors, pod licencom ODbL.
+Spisak mesta u `V005__places.sql` je iz [OpenStreetMap-a](https://www.openstreetmap.org/copyright), © OpenStreetMap contributors, pod licencom ODbL. Fotografije probnih oglasa su sa Flickr-a, pod licencom CC BY 2.0; autori su u [sample-data/AUTORI.md](sample-data/AUTORI.md).
 
 ## Licenca
 
