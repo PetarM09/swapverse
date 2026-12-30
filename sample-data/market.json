@@ -1,0 +1,865 @@
+[
+  {
+    "firstName": "Milica",
+    "lastName": "Savić",
+    "email": "milica.savic@swapverse.test",
+    "place": "Grbavica",
+    "maxDistanceKm": 6,
+    "about": "Vozim bicikl, fotografišem na film i ne volim da bacam stvari.",
+    "listings": []
+  },
+  {
+    "firstName": "Stefan",
+    "lastName": "Ilić",
+    "email": "stefan.ilic@swapverse.test",
+    "place": "Liman 3",
+    "maxDistanceKm": 6,
+    "about": "Sviram u bendu i stalno mi treba nešto drugo.",
+    "listings": [
+      {
+        "photo": "gitara-akusticna",
+        "title": "Akustična gitara sa torbom",
+        "category": "akusticne-gitare",
+        "condition": "GOOD",
+        "value": 20000,
+        "courier": true,
+        "description": "Gitara za početnike i svirku uz vatru. Žice su nove, a torba ide uz nju. Ima sitnu ogrebotinu pored rupe.",
+        "wants": {
+          "categories": [
+            "gradski-bicikli",
+            "planinski-bicikli"
+          ],
+          "minCondition": "GOOD",
+          "acceptRelated": false,
+          "maxPay": 5000,
+          "maxReceive": 5000
+        }
+      },
+      {
+        "photo": "kontroler-ps",
+        "title": "PlayStation 4 sa dva kontrolera",
+        "category": "kucne-konzole",
+        "condition": "GOOD",
+        "value": 22000,
+        "courier": false,
+        "description": "Radi bez greške, očišćena je prošlog meseca. Uz konzolu idu dva kontrolera.",
+        "wants": {
+          "categories": [
+            "laptopovi-do-14-inca",
+            "sintisajzeri"
+          ],
+          "minCondition": "GOOD",
+          "acceptRelated": false,
+          "maxPay": 8000,
+          "maxReceive": 3000
+        }
+      }
+    ]
+  },
+  {
+    "firstName": "Ana",
+    "lastName": "Kovač",
+    "email": "ana.kovac@swapverse.test",
+    "place": "Podbara",
+    "maxDistanceKm": 7,
+    "about": "Skupljam stari audio i popravljam ga kad stignem.",
+    "listings": [
+      {
+        "photo": "kasetofon",
+        "title": "Kasetofon sa dva kasetna dela",
+        "category": "kasetofoni",
+        "condition": "GOOD",
+        "value": 18000,
+        "courier": false,
+        "description": "Oba kasetna dela rade, radio hvata sve stanice. Pomalo je težak, ali zvuk je odličan.",
+        "wants": {
+          "categories": [
+            "akusticne-gitare"
+          ],
+          "minCondition": "GOOD",
+          "acceptRelated": false,
+          "maxPay": 4000,
+          "maxReceive": 4000
+        }
+      },
+      {
+        "photo": "slusalice-studijske",
+        "title": "Studijske slušalice, 400 oma",
+        "category": "zicane-slusalice",
+        "condition": "USED",
+        "value": 9000,
+        "courier": true,
+        "description": "Stare studijske slušalice koje i dalje sviraju kako treba. Jastučići su zamenjeni.",
+        "wants": {
+          "categories": [
+            "budilnici",
+            "kasetofoni",
+            "radio-aparati"
+          ],
+          "minCondition": "USED",
+          "acceptRelated": false,
+          "maxPay": 4000,
+          "maxReceive": 3000
+        }
+      }
+    ]
+  },
+  {
+    "firstName": "Luka",
+    "lastName": "Popov",
+    "email": "luka.popov@swapverse.test",
+    "place": "Podbara",
+    "maxDistanceKm": 6,
+    "about": "Fotografišem na film već deset godina.",
+    "listings": [
+      {
+        "photo": "foto-olympus",
+        "title": "Olympus fotoaparat, 50 mm",
+        "category": "analogni-fotoaparati",
+        "condition": "LIKE_NEW",
+        "value": 22000,
+        "courier": true,
+        "description": "Analogni fotoaparat sa objektivom od 50 mm. Svetlomer radi, zaptivke su menjane prošle godine. Ide uz originalni kaiš i jedan film za probu.",
+        "wants": {
+          "categories": [
+            "kasetofoni",
+            "retro-konzole"
+          ],
+          "minCondition": "GOOD",
+          "acceptRelated": false,
+          "maxPay": 5000,
+          "maxReceive": 6000
+        }
+      },
+      {
+        "photo": "foto-lubitel",
+        "title": "Lubitel 2, srednji format",
+        "category": "analogni-fotoaparati",
+        "condition": "GOOD",
+        "value": 12000,
+        "courier": false,
+        "description": "Sovjetski fotoaparat za film od 120 mm. Objektiv je čist, a zatvarač radi na svim brzinama.",
+        "wants": {
+          "categories": [
+            "mehanicke-pisace-masine",
+            "stari-gramofoni"
+          ],
+          "minCondition": "GOOD",
+          "acceptRelated": false,
+          "maxPay": 3000,
+          "maxReceive": 4000
+        }
+      }
+    ]
+  },
+  {
+    "firstName": "Jovana",
+    "lastName": "Babić",
+    "email": "jovana.babic@swapverse.test",
+    "place": "Stari grad",
+    "maxDistanceKm": 5,
+    "about": "Sređujem prvi stan, pa menjam sve i svašta.",
+    "listings": [
+      {
+        "photo": "fotelja",
+        "title": "Narandžasta fotelja",
+        "category": "fotelje",
+        "condition": "LIKE_NEW",
+        "value": 18500,
+        "courier": false,
+        "description": "Tapacirana je pre godinu dana. Visoka je i veoma udobna, ali ne staje u svaki lift.",
+        "wants": {
+          "categories": [
+            "stone-lampe",
+            "podne-lampe",
+            "gradski-bicikli"
+          ],
+          "minCondition": "GOOD",
+          "acceptRelated": false,
+          "maxPay": 5000,
+          "maxReceive": 8000
+        }
+      },
+      {
+        "photo": "lampa-narandzasta",
+        "title": "Stona lampa iz sedamdesetih",
+        "category": "stone-lampe",
+        "condition": "GOOD",
+        "value": 6500,
+        "courier": true,
+        "description": "Kabl i prekidač su novi. Sijalica ide uz lampu.",
+        "wants": {
+          "categories": [
+            "dzezve-i-kafetijere",
+            "budilnici"
+          ],
+          "minCondition": "GOOD",
+          "acceptRelated": false,
+          "maxPay": 2000,
+          "maxReceive": 3000
+        }
+      }
+    ]
+  },
+  {
+    "firstName": "Vuk",
+    "lastName": "Marić",
+    "email": "vuk.maric@swapverse.test",
+    "place": "Detelinara",
+    "maxDistanceKm": 8,
+    "about": "Planine vikendom, računari radnim danima.",
+    "listings": [
+      {
+        "photo": "ranac-zeleni",
+        "title": "Zeleni ranac, 16 l",
+        "category": "gradski-ranci",
+        "condition": "LIKE_NEW",
+        "value": 8500,
+        "courier": true,
+        "description": "Nošen par puta. Kaiševi su čitavi, a unutra je pretinac za laptop.",
+        "wants": {
+          "categories": [
+            "muske-patike",
+            "romani"
+          ],
+          "minCondition": "GOOD",
+          "acceptRelated": false,
+          "maxPay": 2500,
+          "maxReceive": 3000
+        }
+      },
+      {
+        "photo": "sator",
+        "title": "Šator za dvoje",
+        "category": "satori",
+        "condition": "GOOD",
+        "value": 14000,
+        "courier": false,
+        "description": "Korišćen dva leta. Sve kočiće ima, a spoljni sloj je prošle godine impregniran.",
+        "wants": {
+          "categories": [
+            "planinarski-ranci",
+            "bmx",
+            "longbordi"
+          ],
+          "minCondition": "GOOD",
+          "acceptRelated": false,
+          "maxPay": 4000,
+          "maxReceive": 5000
+        }
+      }
+    ]
+  },
+  {
+    "firstName": "Teodora",
+    "lastName": "Nikolić",
+    "email": "teodora.nikolic@swapverse.test",
+    "place": "Liman 1",
+    "maxDistanceKm": 5,
+    "about": "Volim lampe, knjige i miran komšiluk.",
+    "listings": [
+      {
+        "photo": "lampa-skoljka",
+        "title": "Stona lampa školjka",
+        "category": "stone-lampe",
+        "condition": "LIKE_NEW",
+        "value": 7500,
+        "courier": true,
+        "description": "Daje toplo svetlo i lepo stoji na komodi. Nema oštećenja.",
+        "wants": {
+          "categories": [
+            "lagane-jakne",
+            "romani",
+            "stare-knjige"
+          ],
+          "minCondition": "GOOD",
+          "acceptRelated": false,
+          "maxPay": 3000,
+          "maxReceive": 3000
+        }
+      },
+      {
+        "photo": "knjiga",
+        "title": "Knjiga u kožnom povezu",
+        "category": "stare-knjige",
+        "condition": "USED",
+        "value": 3500,
+        "courier": true,
+        "description": "Povez je čvrst, listovi su požuteli. Za nekoga ko voli stare knjige.",
+        "wants": {
+          "categories": [
+            "porodicne-drustvene-igre",
+            "sahovske-garniture"
+          ],
+          "minCondition": "USED",
+          "acceptRelated": false,
+          "maxPay": 1500,
+          "maxReceive": 2000
+        }
+      }
+    ]
+  },
+  {
+    "firstName": "Marko",
+    "lastName": "Tešić",
+    "email": "marko.tesic@swapverse.test",
+    "place": "Telep",
+    "maxDistanceKm": 9,
+    "about": "Popravljam bicikle u garaži.",
+    "listings": [
+      {
+        "photo": "bicikl-zeleni",
+        "title": "Zeleni gradski bicikl",
+        "category": "gradski-bicikli",
+        "condition": "LIKE_NEW",
+        "value": 27500,
+        "courier": false,
+        "description": "Nove gume i kočnice, sedam brzina. Korpa se skida.",
+        "wants": {
+          "categories": [
+            "laptopovi-do-14-inca",
+            "analogni-fotoaparati"
+          ],
+          "minCondition": "GOOD",
+          "acceptRelated": false,
+          "maxPay": 4000,
+          "maxReceive": 6000
+        }
+      },
+      {
+        "photo": "bmx",
+        "title": "BMX, crni",
+        "category": "bmx",
+        "condition": "USED",
+        "value": 15000,
+        "courier": false,
+        "description": "Ram je čvrst, a zadnja guma će uskoro za zamenu.",
+        "wants": {
+          "categories": [
+            "longbordi",
+            "kucne-konzole"
+          ],
+          "minCondition": "USED",
+          "acceptRelated": false,
+          "maxPay": 5000,
+          "maxReceive": 5000
+        }
+      }
+    ]
+  },
+  {
+    "firstName": "Sara",
+    "lastName": "Lukić",
+    "email": "sara.lukic@swapverse.test",
+    "place": "Bistrica",
+    "maxDistanceKm": 8,
+    "about": "Studentkinja, sviram klavijature.",
+    "listings": [
+      {
+        "photo": "sint-sh101",
+        "title": "Analogni sintisajzer",
+        "category": "sintisajzeri",
+        "condition": "GOOD",
+        "value": 48000,
+        "courier": false,
+        "description": "Svi klizači rade, servisiran je pre dve godine. Ide sa kofer torbom.",
+        "wants": {
+          "categories": [
+            "laptopovi-do-14-inca",
+            "veci-laptopovi"
+          ],
+          "minCondition": "GOOD",
+          "acceptRelated": false,
+          "maxPay": 5000,
+          "maxReceive": 15000
+        }
+      },
+      {
+        "photo": "patike-ljubicaste",
+        "title": "Ljubičaste patike, broj 38",
+        "category": "zenske-patike",
+        "condition": "GOOD",
+        "value": 5000,
+        "courier": true,
+        "description": "Nošene jednu sezonu, oprane i bez rupa.",
+        "wants": {
+          "categories": [
+            "gradski-ranci",
+            "romani"
+          ],
+          "minCondition": "GOOD",
+          "acceptRelated": false,
+          "maxPay": 2000,
+          "maxReceive": 3000
+        }
+      }
+    ]
+  },
+  {
+    "firstName": "Nemanja",
+    "lastName": "Đurić",
+    "email": "nemanja.duric@swapverse.test",
+    "place": "Petrovaradin",
+    "maxDistanceKm": 10,
+    "about": "Imam više satova nego vremena.",
+    "listings": [
+      {
+        "photo": "sat-bordo",
+        "title": "Automatski sat, bordo",
+        "category": "rucni-satovi",
+        "condition": "GOOD",
+        "value": 21000,
+        "courier": true,
+        "description": "Automatski mehanizam, staklo bez ogrebotina. Kaiš je kožni i nov.",
+        "wants": {
+          "categories": [
+            "analogni-fotoaparati",
+            "elektricne-gitare"
+          ],
+          "minCondition": "GOOD",
+          "acceptRelated": false,
+          "maxPay": 5000,
+          "maxReceive": 6000
+        }
+      },
+      {
+        "photo": "budilnik",
+        "title": "Budilnik na navijanje",
+        "category": "budilnici",
+        "condition": "GOOD",
+        "value": 2500,
+        "courier": true,
+        "description": "Zvoni glasno i ne kasni. Navija se jednom dnevno.",
+        "wants": {
+          "categories": [
+            "romani",
+            "dzezve-i-kafetijere",
+            "igre-sa-kartama"
+          ],
+          "minCondition": "GOOD",
+          "acceptRelated": false,
+          "maxPay": 1500,
+          "maxReceive": 1500
+        }
+      }
+    ]
+  },
+  {
+    "firstName": "Ivana",
+    "lastName": "Stanković",
+    "email": "ivana.stankovic@swapverse.test",
+    "place": "Salajka",
+    "maxDistanceKm": 6,
+    "about": "Šijem, prepravljam i razmenjujem.",
+    "listings": [
+      {
+        "photo": "sivaca-mint",
+        "title": "Singer šivaća mašina",
+        "category": "sivace-masine",
+        "condition": "GOOD",
+        "value": 16000,
+        "courier": false,
+        "description": "Šije pravo i cik-cak, podmazana je i spremna za rad. Teška je, pa je najbolje doći kolima.",
+        "wants": {
+          "categories": [
+            "aparati-za-espreso",
+            "fotelje"
+          ],
+          "minCondition": "GOOD",
+          "acceptRelated": false,
+          "maxPay": 4000,
+          "maxReceive": 5000
+        }
+      },
+      {
+        "photo": "jakna-crvena",
+        "title": "Crvena vunena jakna, M",
+        "category": "lagane-jakne",
+        "condition": "LIKE_NEW",
+        "value": 9000,
+        "courier": true,
+        "description": "Debela vuna i sva dugmad na broju. Hemijski je očišćena.",
+        "wants": {
+          "categories": [
+            "zenske-patike",
+            "gradski-ranci",
+            "stone-lampe"
+          ],
+          "minCondition": "GOOD",
+          "acceptRelated": false,
+          "maxPay": 3000,
+          "maxReceive": 3500
+        }
+      }
+    ]
+  },
+  {
+    "firstName": "Filip",
+    "lastName": "Jović",
+    "email": "filip.jovic@swapverse.test",
+    "place": "Satelit",
+    "maxDistanceKm": 8,
+    "about": "Retro igre i šah.",
+    "listings": [
+      {
+        "photo": "konzola-n64",
+        "title": "Nintendo 64 sa kontrolerom",
+        "category": "retro-konzole",
+        "condition": "GOOD",
+        "value": 17500,
+        "courier": true,
+        "description": "Radi na svakom televizoru sa starim ulazom. Ide jedan kontroler i dve igre.",
+        "wants": {
+          "categories": [
+            "zicane-slusalice",
+            "strateske-drustvene-igre",
+            "kasetofoni"
+          ],
+          "minCondition": "GOOD",
+          "acceptRelated": false,
+          "maxPay": 4000,
+          "maxReceive": 5000
+        }
+      },
+      {
+        "photo": "sah-figure",
+        "title": "Šah, drvene figure",
+        "category": "sahovske-garniture",
+        "condition": "LIKE_NEW",
+        "value": 4500,
+        "courier": true,
+        "description": "Komplet od 32 figure, bez oštećenja. Tabla nije uključena.",
+        "wants": {
+          "categories": [
+            "klasicni-telefoni",
+            "romani"
+          ],
+          "minCondition": "GOOD",
+          "acceptRelated": false,
+          "maxPay": 2000,
+          "maxReceive": 2500
+        }
+      }
+    ]
+  },
+  {
+    "firstName": "Maja",
+    "lastName": "Radić",
+    "email": "maja.radic@swapverse.test",
+    "place": "Sremska Kamenica",
+    "maxDistanceKm": 12,
+    "about": "Kafa, planina i dobar kofer.",
+    "listings": [
+      {
+        "photo": "moka",
+        "title": "Moka džezva za tri šolje",
+        "category": "dzezve-i-kafetijere",
+        "condition": "GOOD",
+        "value": 2500,
+        "courier": true,
+        "description": "Gumica je nova. Kafa je bolja nego iz aparata.",
+        "wants": {
+          "categories": [
+            "posudje",
+            "romani",
+            "stone-lampe"
+          ],
+          "minCondition": "GOOD",
+          "acceptRelated": false,
+          "maxPay": 4000,
+          "maxReceive": 1000
+        }
+      },
+      {
+        "photo": "kofer-zuti",
+        "title": "Žuti kofer sa kaiševima",
+        "category": "veliki-koferi",
+        "condition": "LIKE_NEW",
+        "value": 16500,
+        "courier": false,
+        "description": "Čvrst kofer sa kožnim kaiševima. Korišćen je na dva putovanja.",
+        "wants": {
+          "categories": [
+            "lagane-jakne",
+            "zimske-jakne",
+            "fotelje"
+          ],
+          "minCondition": "GOOD",
+          "acceptRelated": false,
+          "maxPay": 3000,
+          "maxReceive": 8000
+        }
+      }
+    ]
+  },
+  {
+    "firstName": "Dušan",
+    "lastName": "Pavlović",
+    "email": "dusan.pavlovic@swapverse.test",
+    "place": "Klisa",
+    "maxDistanceKm": 9,
+    "about": "Tenis utorkom i četvrtkom.",
+    "listings": [
+      {
+        "photo": "reketi",
+        "title": "Dva teniska reketa",
+        "category": "teniski-reketi",
+        "condition": "GOOD",
+        "value": 11000,
+        "courier": false,
+        "description": "Žice su zategnute prošlog proleća. Idu zajedno, uz dve navlake.",
+        "wants": {
+          "categories": [
+            "roleri-za-odrasle",
+            "longbordi"
+          ],
+          "minCondition": "GOOD",
+          "acceptRelated": false,
+          "maxPay": 4000,
+          "maxReceive": 4000
+        }
+      },
+      {
+        "photo": "foto-polaroid",
+        "title": "Polaroid 636, plavi",
+        "category": "instant-fotoaparati",
+        "condition": "GOOD",
+        "value": 9000,
+        "courier": true,
+        "description": "Radi sa novim filmovima. Blic je ispravan.",
+        "wants": {
+          "categories": [
+            "digitalni-fotoaparati",
+            "zicane-slusalice"
+          ],
+          "minCondition": "GOOD",
+          "acceptRelated": false,
+          "maxPay": 5000,
+          "maxReceive": 3000
+        }
+      }
+    ]
+  },
+  {
+    "firstName": "Katarina",
+    "lastName": "Simić",
+    "email": "katarina.simic@swapverse.test",
+    "place": "Rotkvarija",
+    "maxDistanceKm": 5,
+    "about": "Čitam sve, a čuvam samo ono što volim.",
+    "listings": [
+      {
+        "photo": "masina-kolibri",
+        "title": "Pisaća mašina Kolibri, sa koferom",
+        "category": "mehanicke-pisace-masine",
+        "condition": "GOOD",
+        "value": 10000,
+        "courier": true,
+        "description": "Mala prenosna mašina, sva slova rade. Traka je nova.",
+        "wants": {
+          "categories": [
+            "analogni-fotoaparati",
+            "stare-knjige"
+          ],
+          "minCondition": "GOOD",
+          "acceptRelated": false,
+          "maxPay": 4000,
+          "maxReceive": 4000
+        }
+      },
+      {
+        "photo": "kofer-plavi",
+        "title": "Gramofon u plavom koferu",
+        "category": "stari-gramofoni",
+        "condition": "USED",
+        "value": 11500,
+        "courier": false,
+        "description": "Okreće ploče na 33 i 45 obrtaja. Igla je zamenjena, a kofer ima tragove korišćenja.",
+        "wants": {
+          "categories": [
+            "mehanicke-pisace-masine",
+            "radio-aparati"
+          ],
+          "minCondition": "GOOD",
+          "acceptRelated": false,
+          "maxPay": 4000,
+          "maxReceive": 4000
+        }
+      }
+    ]
+  },
+  {
+    "firstName": "Nikola",
+    "lastName": "Vasić",
+    "email": "nikola.vasic@swapverse.test",
+    "place": "Adice",
+    "maxDistanceKm": 10,
+    "about": "Skejt, longbord i sve sa točkovima.",
+    "listings": [
+      {
+        "photo": "longbord",
+        "title": "Longbord, 100 cm",
+        "category": "longbordi",
+        "condition": "GOOD",
+        "value": 12000,
+        "courier": false,
+        "description": "Mekani točkovi za grad. Daska je bez naprslina.",
+        "wants": {
+          "categories": [
+            "teniski-reketi",
+            "satori"
+          ],
+          "minCondition": "GOOD",
+          "acceptRelated": false,
+          "maxPay": 4000,
+          "maxReceive": 4000
+        }
+      },
+      {
+        "photo": "roleri",
+        "title": "Roleri, broj 40",
+        "category": "roleri-za-odrasle",
+        "condition": "GOOD",
+        "value": 7000,
+        "courier": false,
+        "description": "Točkići su okrenuti i ravnomerno istrošeni. Kočnica je nova.",
+        "wants": {
+          "categories": [
+            "muske-patike",
+            "gradski-ranci",
+            "zimske-jakne"
+          ],
+          "minCondition": "GOOD",
+          "acceptRelated": false,
+          "maxPay": 4000,
+          "maxReceive": 2500
+        }
+      }
+    ]
+  },
+  {
+    "firstName": "Tijana",
+    "lastName": "Obradović",
+    "email": "tijana.obradovic@swapverse.test",
+    "place": "Liman 4",
+    "maxDistanceKm": 6,
+    "about": "Muzika pre svega.",
+    "listings": [
+      {
+        "photo": "gitara-sunburst",
+        "title": "Elektroakustična gitara",
+        "category": "elektricne-gitare",
+        "condition": "LIKE_NEW",
+        "value": 34000,
+        "courier": true,
+        "description": "Ugrađeni štimer i pretpojačalo. Svirana je samo kod kuće.",
+        "wants": {
+          "categories": [
+            "sintisajzeri",
+            "elektricni-klaviri"
+          ],
+          "minCondition": "GOOD",
+          "acceptRelated": false,
+          "maxPay": 15000,
+          "maxReceive": 8000
+        }
+      },
+      {
+        "photo": "slusalice-crne",
+        "title": "Slušalice Sennheiser HD 250",
+        "category": "zicane-slusalice",
+        "condition": "GOOD",
+        "value": 9500,
+        "courier": true,
+        "description": "Čist zvuk i nov kabl. Sklapaju se u torbicu koja ide uz njih.",
+        "wants": {
+          "categories": [
+            "instant-fotoaparati",
+            "retro-konzole"
+          ],
+          "minCondition": "GOOD",
+          "acceptRelated": false,
+          "maxPay": 8000,
+          "maxReceive": 3000
+        }
+      }
+    ]
+  },
+  {
+    "firstName": "Ognjen",
+    "lastName": "Kostić",
+    "email": "ognjen.kostic@swapverse.test",
+    "place": "Stara Detelinara",
+    "maxDistanceKm": 7,
+    "about": "Menjam telefone, laptopove i patike.",
+    "listings": [
+      {
+        "photo": "laptop-crni",
+        "title": "Laptop od 13 inča",
+        "category": "laptopovi-do-14-inca",
+        "condition": "USED",
+        "value": 30000,
+        "courier": false,
+        "description": "Nov disk i 16 GB memorije. Baterija traje oko tri sata.",
+        "wants": {
+          "categories": [
+            "sintisajzeri",
+            "gradski-bicikli"
+          ],
+          "minCondition": "GOOD",
+          "acceptRelated": false,
+          "maxPay": 18000,
+          "maxReceive": 8000
+        }
+      },
+      {
+        "photo": "telefon-3310",
+        "title": "Nokia 3310",
+        "category": "klasicni-telefoni",
+        "condition": "GOOD",
+        "value": 4000,
+        "courier": true,
+        "description": "Baterija drži nedelju dana. Otključana je za sve mreže.",
+        "wants": {
+          "categories": [
+            "sahovske-garniture",
+            "igre-sa-kartama"
+          ],
+          "minCondition": "USED",
+          "acceptRelated": false,
+          "maxPay": 2000,
+          "maxReceive": 2000
+        }
+      }
+    ]
+  },
+  {
+    "firstName": "Lena",
+    "lastName": "Petrović",
+    "email": "lena.petrovic@swapverse.test",
+    "place": "Južni Telep",
+    "maxDistanceKm": 8,
+    "about": "Trčim, pa menjam patike češće nego što bih htela.",
+    "listings": [
+      {
+        "photo": "patike-teget",
+        "title": "Teget platnene patike, broj 42",
+        "category": "muske-patike",
+        "condition": "LIKE_NEW",
+        "value": 5500,
+        "courier": true,
+        "description": "Pogrešan broj, obuvene samo jednom.",
+        "wants": {
+          "categories": [
+            "gradski-ranci",
+            "roleri-za-odrasle"
+          ],
+          "minCondition": "GOOD",
+          "acceptRelated": false,
+          "maxPay": 3500,
+          "maxReceive": 3000
+        }
+      }
+    ]
+  }
+]
