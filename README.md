@@ -15,8 +15,8 @@ SWAPVERSE modeluje tržište razmene kao usmereni težinski graf: čvor je oglas
 | `graph-engine/` | Java 21 modul bez spoljnih zavisnosti: graf, iterativni Tarjan SCC, ograničena DFS pretraga ciklusa, konfliktni indeks, Greedy i Branch and Bound solveri, JUnit testovi |
 | `solver-ortools/` | Referentni egzaktni solver (cycle formulation u Google OR-Tools CP-SAT) i column generation |
 | `demo/` | Simulacija živog tržišta u jednom gradu: krugovi uparivanja na 10 minuta, prikaz na mapi u HTML stranici |
-| `core/` | Servis za naloge, oglase, predloge i rezervacije, sa svojom bazom (Spring Boot, Flyway) |
-| `matching/` | Servis sa motorom uparivanja; tržište drži u memoriji, pa radi samo u jednom primerku |
+| `core/` | Servis za naloge, oglase, predloge i rezervacije, sa svojom bazom (Spring Boot, Flyway); izmene oglasa šalje motoru preko tabele `outbox_event` |
+| `matching/` | Servis sa motorom uparivanja; tržište drži u memoriji, pa radi samo u jednom primerku, a pri pokretanju ga preuzima od servisa `core` |
 | `notification/` | Servis za mejlove i podsetnike, sa svojom bazom |
 | `messages/` | Poruke koje servisi razmenjuju preko RabbitMQ-a |
 | `Dockerfile`, `compose.yaml` | Slike servisa i pokretanje cele platforme |
@@ -106,7 +106,7 @@ bash scripts/check-services.sh       # stanje servisa i probna poruka od core do
 | RabbitMQ stranica (korisnik `swapverse`) | http://localhost:15682 |
 | PostgreSQL | `localhost:5442`, baze `swapverse_core` i `swapverse_notification` |
 
-Kad se servisi pokreću iz razvojnog okruženja, dovoljna je infrastruktura: `docker compose up --wait postgres rabbitmq mailpit`. Servisi lozinke čitaju iz `.env`. Slike oglasa tada idu u folder `data/photos` iz kog je `core` pokrenut, a drugi folder se zadaje promenljivom `PHOTOS_DIR`. U Docker-u su u volumenu `photos`.
+Kad se servisi pokreću iz razvojnog okruženja, dovoljna je infrastruktura: `docker compose up --wait postgres rabbitmq mailpit`. Servisi lozinke čitaju iz `.env`. `core` i `matching` se međusobno traže na `localhost`, a druge adrese se zadaju promenljivama `MATCHING_URL` i `CORE_URL`. Kad `matching` ne radi, aplikacija radi i dalje, samo bez broja oglasa koji se uklapaju. Slike oglasa tada idu u folder `data/photos` iz kog je `core` pokrenut, a drugi folder se zadaje promenljivom `PHOTOS_DIR`. U Docker-u su u volumenu `photos`.
 
 `docker compose down` gasi platformu i čuva podatke. Sa `-v` se brišu i baze i slike.
 
@@ -116,7 +116,7 @@ Kad se servisi pokreću iz razvojnog okruženja, dovoljna je infrastruktura: `do
 node sample-data/load.mjs            # potreban je Node 22 ili noviji
 ```
 
-Skripta kroz isti API kao i aplikacija pravi 19 ljudi i 35 oglasa. Može da se pokrene više puta i radi samo na `localhost`. Svi probni nalozi imaju lozinku `proba-proba-2026`, na primer `milica.savic@swapverse.test`. Autori fotografija su u [sample-data/AUTORI.md](sample-data/AUTORI.md).
+Skripta kroz isti API kao i aplikacija pravi 19 ljudi i 35 oglasa. Milica namerno nema oglas: kad objavi gradski bicikl od oko 22.000 din i zatraži analogni fotoaparat, motor nađe krug od četvoro (bicikl, gitara, kasetofon, fotoaparat). Vidi se na `http://localhost:8091/internal/circles?listing=ID`. Može da se pokrene više puta i radi samo na `localhost`. Svi probni nalozi imaju lozinku `proba-proba-2026`, na primer `milica.savic@swapverse.test`. Autori fotografija su u [sample-data/AUTORI.md](sample-data/AUTORI.md).
 
 ### Rad na veb aplikaciji
 
@@ -135,7 +135,7 @@ Pre prvog `pnpm e2e` treba preuzeti pregledač: `pnpm --filter @swapverse/web ex
 
 ## Migracije
 
-Svaki servis sa bazom ima svoje Flyway migracije u `src/main/resources/db/migration` i primenjuje ih pri pokretanju. Izmene šeme idu isključivo kao nove migracije (`V010__...sql`), nikada izmenom već primenjene.
+Svaki servis sa bazom ima svoje Flyway migracije u `src/main/resources/db/migration` i primenjuje ih pri pokretanju. Izmene šeme idu isključivo kao nove migracije (`V011__...sql`), nikada izmenom već primenjene.
 
 Provera migracija servisa `core` na praznoj bazi, bez Jave (isto radi CI):
 

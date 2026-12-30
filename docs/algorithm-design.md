@@ -104,6 +104,7 @@ flowchart TD
 | Runde i predlozi | `MatchingRounds` | zaključavanje, odgovori, istek, oporavak |
 | Motor | `LiveEngine` | jedan pisac, ulaz su događaji, izlaz su efekti; ne zna za bazu |
 | Noćna optimizacija | `NightlyOptimizer` | prozori preko granica regiona, rezultat nikad nije lošiji od početnog |
+| Motor u aplikaciji | `matching`: `Market`, `ListingMapper`, `MatchRating`, `MarketLoader`, `MarketListener` | tržište iz baze i izmene preko RabbitMQ-a, opisano ispod |
 | Raniji adaptivni pristup | `IncrementalEngine`, `CandidatePool` | čuva sve cikluse i ponovo rešava samo dirnute komponente; za manja tržišta |
 
 Referentna provera nabrajanja je Johnsonov algoritam iz biblioteke JGraphT, samo u testovima.
@@ -113,6 +114,18 @@ Referentna provera nabrajanja je Johnsonov algoritam iz biblioteke JGraphT, samo
 Nov ciklus može da nastane samo ako sadrži nov oglas, oslobođen oglas ili novu granu. `MarketState` pamti tačno to, pa pretraga kreće samo odatle umesto iz celog tržišta. Pretraga po startu ima budžet čvorova; kad ga potroši, rezultat je označen kao nepotpun (`complete`).
 
 Lokalno rešavanje garantuje ispravnost (ciklusi ne dele vlasnika), ali ne i globalni optimum, jer su raniji predlozi zaključani. Koliko se time gubi meri se u poređenju A1–A4.
+
+### Kako tržište stiže iz baze u motor
+
+Baza servisa `core` je izvor istine, a `matching` drži kopiju tržišta u memoriji.
+
+1. Svaka izmena objavljenog oglasa (objava, nova verzija, promena onoga što vlasnik traži, pauza, vraćanje, povlačenje, promena mesta vlasnika) upisuje red u `outbox_event`, u istoj transakciji kao i sama izmena.
+2. `MarketPublisher` te redove čita na 300 ms i za svaki oglas šalje `ListingChanged` sa **trenutnim** stanjem oglasa i rednim brojem (`revision`) iz sekvence. Red se označava kao poslat tek kad RabbitMQ potvrdi prijem, pa se posle prekida šalje ponovo.
+3. `matching` pri pokretanju preuzme ceo snimak (`GET /internal/market` na servisu `core`), pa tek onda čita izmene iz trajnog reda `matching.market`. Izmena čiji je `revision` manji ili jednak poslednjem primenjenom za taj oglas se preskače, zato ponovljena ili zakasnela poruka ne kvari tržište.
+
+**Preslikavanje** je u klasi `ListingMapper`: identifikatori oglasa, vlasnika i kategorija prelaze iz `long` u `int` uz proveru opsega, vrednosti ostaju u parama, a granica koja nije zadata postaje „bez granice". Poruka koja ne može da se pročita se odbacuje i zapisuje u log, da ne bi zaustavila ostale. Isti snimak i isti parametri uvek daju isto tržište i iste cikluse, bez obzira na redosled oglasa u snimku; to proverava `MarketTest`.
+
+**Šta se već koristi:** broj i nivo oglasa koji se uklapaju, i pretraga prema svom predmetu. Krugovi mogu da se pogledaju na `GET /internal/circles?listing=ID` servisa `matching`, ali se još ne predlažu: predlozi i rezervacije su sledeći korak (SW-19, SW-20). Tada `Market` prelazi na `LiveEngine`, a u želju ulaze i odbijene ponude.
 
 ### Column generation, koraci
 
@@ -142,6 +155,7 @@ Ako je rešenje posle koraka 2 dovoljno blizu LP granice, vraća se odmah.
 | Baza je izvor istine, grane su samo u memoriji | grane se menjaju stalno, a posle pada se ponovo izračunaju |
 | Predlozi se upisuju pre slanja obaveštenja | korisnik ne sme da dobije predlog koji ne postoji u bazi |
 | Rokovi su apsolutna vremena i produžavaju se za vreme pada | pad servisa ne sme da pojede nečiji rok |
+| Izmene idu preko tabele `outbox_event`, a ne pravo na RabbitMQ | izmena u bazi i poruka ne mogu da se raziđu ni kad servis ili RabbitMQ padnu |
 | Motor obrađuje događaje jedan po jedan | predlog i povlačenje istog oglasa ne mogu da se ukrste |
 | Podsetnike i email šalje zaseban servis | nisu deo uparivanja; istek predloga ostaje uz tržište |
 | Tri servisa: `core`, `matching`, `notification` | motor drži tržište u memoriji i sme da radi samo jednom, a `core` može u više primeraka; nalozi, oglasi i predlozi su zajedno, jer rezervacija mora u jednu transakciju |

@@ -90,7 +90,7 @@ Outbox događaj je generički zapis sa identifikatorom agregata, bez polimorfnog
 | handover_confirmation | Potvrda pojedinačnog učesnika; exchange + version + user |
 | review | Ocena učesnika nakon realizacije; id |
 | audit_event | Evidencija važnih radnji; id |
-| outbox_event | Događaj za eventualnu sinhronizaciju i ponovni pokušaj; id |
+| outbox_event | Izmena oglasa koju treba poslati motoru; `published_at` je prazan dok RabbitMQ ne potvrdi prijem; id |
 
 ## Integritet: baza naspram aplikativne logike
 **Baza**: referencijalni integritet, vlasništvo nad oglasom, ista verzija razmene u transferima, jedinstven pošiljalac i primalac, jedinstven vlasnik u kandidatu, validan status i opseg ocena, jedinstvena aktivna rezervacija oglasa (partial unique index).
@@ -144,6 +144,7 @@ Migracije servisa `core` su u `core/src/main/resources/db/migration`, a primenju
 | V007 | 146 kategorija u tri nivoa |
 | V008 | funkcija `distance_km`, udaljenost po istoj formuli kao u motoru |
 | V009 | `listing.current_preferences`, važeća verzija onoga što vlasnik traži; najveća udaljenost je obavezna, u celim kilometrima |
+| V010 | sekvenca `market_revision` za redosled izmena koje se šalju motoru, prazan `payload` kao podrazumevan u `outbox_event` i indeks za brisanje poslatih redova |
 
 Servisi ne dele bazu. U bazi servisa `notification` je `user_id` običan broj iz servisa `core`, bez stranog ključa.
 
