@@ -37,7 +37,7 @@ public class ApiException extends RuntimeException {
         return this;
     }
 
-    ProblemDetail problem() {
+    public ProblemDetail problem() {
         return problem;
     }
 

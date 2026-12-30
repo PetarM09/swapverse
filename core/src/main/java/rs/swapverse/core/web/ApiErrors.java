@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
 /** Turns every error into application/problem+json with a code. */
@@ -49,6 +50,12 @@ class ApiErrors extends ResponseEntityExceptionHandler {
         return handle(ApiException.invalid(errors));
     }
 
+    @Override
+    protected ResponseEntity<Object> handleMaxUploadSizeExceededException(MaxUploadSizeExceededException e,
+            HttpHeaders headers, HttpStatusCode status, WebRequest request) {
+        return handle(new ApiException(HttpStatus.CONTENT_TOO_LARGE, "PHOTO_TOO_LARGE", "Slika može da ima najviše 10 MB"));
+    }
+
     /** Everything Spring itself refuses, e.g. a body that is not JSON; it has no code of its own. */
     @Override
     protected ResponseEntity<Object> handleExceptionInternal(Exception e, Object body, HttpHeaders headers,
@@ -62,6 +69,7 @@ class ApiErrors extends ResponseEntityExceptionHandler {
     }
 
     private static FieldProblem problem(FieldError error) {
-        return new FieldProblem(error.getField(), error.getDefaultMessage());
+        return new FieldProblem(error.getField(),
+                error.isBindingFailure() ? "Vrednost nije ispravna" : error.getDefaultMessage());
     }
 }

@@ -7,7 +7,8 @@ RUN --mount=type=cache,target=/root/.m2 ./mvnw -B -q package -DskipTests -pl cor
 FROM eclipse-temurin:21-jre
 ARG SERVICE
 WORKDIR /app
-RUN useradd --system --no-create-home swapverse
+# a volume mounted on /data belongs to this user
+RUN useradd --system --no-create-home swapverse && install -d -o swapverse /data
 COPY --from=build /src/${SERVICE}/target/${SERVICE}.jar service.jar
 USER swapverse
 ENTRYPOINT ["java", "-jar", "service.jar"]

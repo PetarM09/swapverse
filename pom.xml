@@ -28,6 +28,7 @@
     <spring-boot.version>4.2.1</spring-boot.version>
     <ortools.version>9.15.6755</ortools.version>
     <jgrapht.version>1.5.3</jgrapht.version>
+    <thumbnailator.version>0.4.21</thumbnailator.version>
   </properties>
 
   <dependencyManagement>
