@@ -1,0 +1,189 @@
+@theme {
+  --font-sans: 'Geologica Variable', 'Geologica', system-ui, sans-serif;
+  --font-weight-normal: 330;
+  --font-weight-medium: 420;
+  --font-weight-semibold: 480;
+  --font-weight-bold: 560;
+
+  /* Text, lines and neutral grounds */
+  --color-ink: #0c1222;
+  --color-ink2: #3d465a;
+  --color-mute: #5d667a;
+  --color-off: #8a92a3;
+  --color-ctl: #aeb6c4;
+  --color-edge: #cdd3dd;
+  --color-wait: #cfd6e2;
+  --color-track: #dde2ea;
+  --color-line: #e1e5eb;
+  --color-well: #e9ecf2;
+  --color-ground: #f3f4f7;
+
+  /* Main blue: buttons, links, the selected thing and "you" */
+  --color-ti: #1b36dc;
+  --color-ti-hover: #1830c2;
+  --color-ti-press: #152aac;
+  --color-ti-dark: #12239a;
+  --color-ti-soft: #edf0fe;
+  --color-ti-mid: #8c9bea;
+  --color-ti-bright: #7e92ff;
+  --color-ti-pale: #afbdff;
+
+  /* Dark sections */
+  --color-navy: #0b1233;
+  --color-navy2: #151e47;
+  --color-ink-hover: #1e2638;
+  --color-ink-press: #2d3649;
+
+  /* Waiting for this person */
+  --color-sun: #f2a700;
+  --color-sun-soft: #fff3d6;
+  --color-sun-dark: #7a4b00;
+  --color-sun-bright: #ffc24a;
+
+  /* Done, active */
+  --color-mint: #0c7c59;
+  --color-mint-soft: #e3f4ec;
+  --color-mint-dark: #075a40;
+
+  /* Error, no way back */
+  --color-tom: #c2321b;
+  --color-tom-hover: #ab2c18;
+  --color-tom-press: #932515;
+  --color-tom-soft: #fcebe7;
+  --color-tom-dark: #9c2412;
+  --color-tom-bright: #ff8b77;
+  --color-tom-line: #ebc2ba;
+
+  /* Behind a dialog */
+  --color-scrim: rgb(11 18 51 / 0.58);
+
+  --shadow-float: 0 4px 14px rgb(12 18 34 / 0.14);
+  --shadow-pop: 0 12px 32px rgb(11 18 51 / 0.14);
+  --shadow-dialog: 0 24px 64px rgb(11 18 51 / 0.28);
+
+  --text-micro: 11px;
+  --text-tag: 12px;
+  --text-note: 13px;
+  --text-small: 14px;
+  --text-ui: 15px;
+  --text-body: 16px;
+  --text-lead: 18px;
+  --text-title: 20px;
+  --text-headline: 24px;
+
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --radius-xl: 12px;
+  --radius-2xl: 14px;
+  --radius-3xl: 18px;
+  --radius-4xl: 24px;
+
+  /* max-w-page, the widest the content gets */
+  --container-page: 1312px;
+}
+
+@layer base {
+  body {
+    font-family: var(--font-sans);
+    font-weight: 330;
+    font-size: 16px;
+    line-height: 1.5;
+    letter-spacing: -0.008em;
+    color: var(--color-ink);
+    background: #fff;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
+  button:not(:disabled) {
+    cursor: pointer;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-ti);
+    outline-offset: 2px;
+  }
+}
+
+/* Digits of equal width, for tables, deadlines and amounts */
+@utility num {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Headings and large numbers. The number is the size in px. leading-*, tracking-* and font-* still win. */
+@utility t-24 {
+  font-size: 24px;
+  line-height: var(--tw-leading, 1.25);
+  letter-spacing: var(--tw-tracking, -0.034em);
+  font-weight: var(--tw-font-weight, 480);
+  text-wrap: balance;
+}
+
+@utility t-28 {
+  font-size: 28px;
+  line-height: var(--tw-leading, 1.2);
+  letter-spacing: var(--tw-tracking, -0.036em);
+  font-weight: var(--tw-font-weight, 480);
+  text-wrap: balance;
+}
+
+@utility t-32 {
+  font-size: 32px;
+  line-height: var(--tw-leading, 1.15);
+  letter-spacing: var(--tw-tracking, -0.038em);
+  font-weight: var(--tw-font-weight, 480);
+  text-wrap: balance;
+}
+
+@utility t-40 {
+  font-size: 40px;
+  line-height: var(--tw-leading, 1.12);
+  letter-spacing: var(--tw-tracking, -0.042em);
+  font-weight: var(--tw-font-weight, 480);
+  text-wrap: balance;
+}
+
+@utility t-48 {
+  font-size: 48px;
+  line-height: var(--tw-leading, 1.1);
+  letter-spacing: var(--tw-tracking, -0.046em);
+  font-weight: var(--tw-font-weight, 480);
+  text-wrap: balance;
+}
+
+@utility t-56 {
+  font-size: 56px;
+  line-height: var(--tw-leading, 1.07);
+  letter-spacing: var(--tw-tracking, -0.048em);
+  font-weight: var(--tw-font-weight, 480);
+  text-wrap: balance;
+}
+
+@utility t-64 {
+  font-size: 64px;
+  line-height: var(--tw-leading, 1.04);
+  letter-spacing: var(--tw-tracking, -0.048em);
+  font-weight: var(--tw-font-weight, 480);
+  text-wrap: balance;
+}
+
+@utility t-80 {
+  font-size: 80px;
+  line-height: var(--tw-leading, 1.02);
+  letter-spacing: var(--tw-tracking, -0.05em);
+  font-weight: var(--tw-font-weight, 480);
+  text-wrap: balance;
+}
+
+@utility t-96 {
+  font-size: 96px;
+  line-height: var(--tw-leading, 1);
+  letter-spacing: var(--tw-tracking, -0.052em);
+  font-weight: var(--tw-font-weight, 480);
+  text-wrap: balance;
+}

@@ -1,0 +1,12 @@
+{
+  "name": "@swapverse/tokens",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./tokens.ts",
+    "./theme.css": "./theme.css"
+  },
+  "scripts": {
+    "typecheck": "tsc"
+  }
+}

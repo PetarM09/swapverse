@@ -1082,7 +1082,16 @@ components:
             format: uuid
     Preferences:
       type: object
-      required: [version, categories, acceptRelated, minCondition, maxPayMinor, maxReceiveMinor, maxDistanceKm]
+      required:
+        [
+          version,
+          categories,
+          acceptRelated,
+          minCondition,
+          maxPayMinor,
+          maxReceiveMinor,
+          maxDistanceKm,
+        ]
       properties:
         version:
           description: Null until something is saved
@@ -1223,7 +1232,23 @@ components:
           type: [number, 'null']
     MyListing:
       type: object
-      required: [id, status, version, title, description, category, condition, valueMinor, courier, photos, wants, createdAt, publishedAt, changedAt]
+      required:
+        [
+          id,
+          status,
+          version,
+          title,
+          description,
+          category,
+          condition,
+          valueMinor,
+          courier,
+          photos,
+          wants,
+          createdAt,
+          publishedAt,
+          changedAt,
+        ]
       properties:
         wants:
           $ref: '#/components/schemas/Preferences'
@@ -1288,7 +1313,8 @@ components:
             type: integer
     ListingVersion:
       type: object
-      required: [version, createdAt, title, description, category, condition, valueMinor, courier, photos]
+      required:
+        [version, createdAt, title, description, category, condition, valueMinor, courier, photos]
       properties:
         version:
           type: integer
@@ -1315,7 +1341,20 @@ components:
             $ref: '#/components/schemas/Photo'
     ListingCard:
       type: object
-      required: [id, title, category, condition, valueMinor, courier, photo, wants, place, distanceKm, publishedAt]
+      required:
+        [
+          id,
+          title,
+          category,
+          condition,
+          valueMinor,
+          courier,
+          photo,
+          wants,
+          place,
+          distanceKm,
+          publishedAt,
+        ]
       properties:
         wants:
           description: Categories the owner wants
@@ -1360,7 +1399,23 @@ components:
           type: integer
     Listing:
       type: object
-      required: [id, version, title, description, category, condition, valueMinor, courier, photos, wants, owner, place, distanceKm, publishedAt]
+      required:
+        [
+          id,
+          version,
+          title,
+          description,
+          category,
+          condition,
+          valueMinor,
+          courier,
+          photos,
+          wants,
+          owner,
+          place,
+          distanceKm,
+          publishedAt,
+        ]
       properties:
         wants:
           $ref: '#/components/schemas/Preferences'

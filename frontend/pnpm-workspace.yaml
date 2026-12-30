@@ -1,0 +1,6 @@
+packages:
+  - apps/*
+  - packages/*
+
+# Expo looks for packages in one flat node_modules folder.
+nodeLinker: hoisted
