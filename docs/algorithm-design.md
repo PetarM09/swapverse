@@ -44,10 +44,12 @@ Tvrda pravila odlučuju da li grana postoji. Meka pravila određuju samo nivo po
 
 1. Vlasnici su različiti.
 2. Kategorija predmeta $a$ je među traženima. Srodna kategorija (isti roditelj) prolazi samo ako je primalac to uključio (`acceptRelated`).
-3. Stanje je najviše jedan stepen lošije od traženog. Stepeni su `NEW`, `LIKE_NEW`, `GOOD`, `USED`, `DAMAGED`.
-4. Doplata $value(a)-value(b)$ nije veća od najveće doplate primaoca.
+3. Stanje je najviše jedan stepen lošije od traženog. Stepeni su `NEW`, `LIKE_NEW`, `GOOD`, `USED`, `DAMAGED`. Oštećen predmet prolazi samo ako je primalac izabrao `DAMAGED`.
+4. Doplata $value(a)-value(b)$ nije veća od najveće doplate primaoca, a iznos koji on prima, $value(b)-value(a)$, nije veći od najvećeg koji prihvata (`maxReceiveMinor`, podrazumevano bez granice).
 5. Udaljenost je u granicama primaoca, osim kad oba oglasa idu kurirom.
 6. Primalac taj predmet nije već odbio za ovaj oglas. Odbijanje važi dok ponuđeni oglas ne napusti tržište; ako se vrati izmenjen, ponovo se nudi.
+
+Za oglas koji je primalac izričito poželeo (`favourites`) pravila 2 i 3 ne važe, a sva ostala važe.
 
 **Nivo poklapanja:**
 
@@ -66,6 +68,8 @@ $$M(P+1)+(P+1)-(MP+3P)=M+1-2P=2(n+1-P) \ge 2, \quad \text{jer je } P \le n.$$
 **Primer.** Za $n=8$ je $M=17$. Tri osobe sa najlošijim poklapanjem daju $3 \cdot 18=54$, a dve sa najboljim $2 \cdot 20=40$.
 
 **Doplate u ciklusu.** Vlasnik oglasa $b$ koji dobija $a$ plaća $value(a)-value(b)$, a prima novac ako je razlika negativna. Zbir po ciklusu je uvek nula, jer se svaka vrednost jednom doda i jednom oduzme. Pravilo 4 na svakoj grani zato garantuje i da su doplate izvodljive za ceo ciklus.
+
+Granica za primanje je potrebna jer se male doplate u dugom ciklusu sabiraju kod jedne osobe. Kad četvoro ljudi doplati do 5.000 din, vlasnik predmeta od 22.000 din može da dobije predmet od 2.000 i 20.000 din u novcu.
 
 ## 4. Tok algoritma
 
@@ -128,6 +132,9 @@ Ako je rešenje posle koraka 2 dovoljno blizu LP granice, vraća se odmah.
 | $K=5$ | $K=7$ je u merenju doneo samo 3 osobe više, uz mnogo duže računanje |
 | $D=50$ | košta oko 3 razmene od 510, a ograničava memoriju i vreme |
 | Srodne kategorije samo uz pristanak, uvek nivo 1 | u demu su se ranije dobijala besmislena poklapanja |
+| Najviše primljenog novca je stroga granica | inače vlasnik vrednog predmeta u dugom ciklusu može da dobije skoro samo novac |
+| Izričita želja važi van traženih kategorija i stanja | osoba je videla baš taj predmet; ranije želja van tih uslova nije imala nikakav efekat |
+| Oštećeno se nudi samo onome ko ga je izabrao | uz „jedan stepen lošije" bi ga dobijao svako ko traži korišćeno |
 | Veliki grad se ne deli na fiksne grupe | podela je na retkom tržištu gubila do 13,8% razmena |
 | Rok za odgovor je 24 h, podsetnik posle 8 h i 2 h pre isteka | neaktivni korisnici ne smeju da drže tuđe razmene |
 | Ko ne odgovori, oglas mu se pauzira | isto |
@@ -148,10 +155,10 @@ Nijedna provera nije našla grešku.
 | Provera | Obim |
 |---|---|
 | `CompatibilityIndex` naspram poređenja svih parova | 102.711 provera |
-| `MarketState` naspram ponovne izgradnje | 63.984 provere |
-| Sveža pretraga naspram potpune | 44.027 novih ciklusa, nijedan propušten |
-| Odbijene ponude naspram poređenja svih parova | 599.294 provere |
-| Ponavljanje odbijene ponude u motoru | 1.712 odbijanja, nijedno ponavljanje |
+| `MarketState` naspram ponovne izgradnje | 63.414 provera |
+| Sveža pretraga naspram potpune | 42.673 nova ciklusa, nijedan propušten |
+| Odbijene ponude i želje naspram poređenja svih parova | 598.111 provera |
+| Ponavljanje odbijene ponude u motoru | 1.686 odbijanja, nijedno ponavljanje |
 | Rešavači naspram iscrpne pretrage | slučajne instance |
 | Nabrajanje naspram Johnsonovog algoritma | slučajni grafovi |
 
@@ -227,6 +234,17 @@ Izgradnja tržišta od 500.000 oglasa trajala je 16,3 s, a od 171.079 oko 4,3 s.
 - Motor i A3 su izjednačeni u granicama greške, a Greedy (A2) ovde jasno zaostaje.
 - Motor je imao oko 32.700 rundi (p50 3 ms, p99 oko 0,3 s) i potrošio oko 8 minuta računanja. Jedna pretraga celog tržišta traje 3,4–7,8 s, pa bi za isto toliko rundi trebalo više od 200 puta više vremena (računica).
 - **Nerešeno:** ovde sveža pretraga nije uvek dala iste cikluse kao pretraga celog tržišta. Kod A3 su bili isti u 12 od 27 proverenih rundi, a nedostajalo je oko 6% ciklusa. Pretpostavka je da na gustom tržištu pretraga dostigne ograničenja po startu (50.000 čvorova i 200 ciklusa za nov oglas, deset puta manje za novu granu), ali to još nije potvrđeno. Dok se ne proveri, A3 na ovoj veličini nije pretraga celog tržišta.
+
+**Ponovljeno posle izmene pravila (30.12.2026).** Gornja merenja su rađena pre granice za primanje, želja van traženih kategorija i strožeg pravila za oštećene predmete. Test od 48 sati je zato ponovljen na 25.000 generisanih oglasa, sa 5 seed-ova. Slobodnih ostaje više, oko 11.700 umesto 8.900, jer oštećene predmete sada prihvata manje ljudi. Generisane želje nemaju ni granicu za primanje ni omiljene oglase, pa ovaj test meri samo treće pravilo.
+
+| | Razmenjeno oglasa | U odnosu na A3 | Čekanje do prvog predloga (medijana) |
+|---|---|---|---|
+| A1 | 328 | −47,6% ± 3,1 | odmah |
+| A2 | 607 | −3,1% ± 6,1 | 9,7–10,3 min |
+| A3 | 627 | | 9,4–10,5 min |
+| A4 | 648 | +3,4% ± 2,0 | odmah |
+
+Zaključci su isti. U svih 116 proverenih rundi pretraga celog tržišta našla je iste cikluse kao sveža pretraga.
 
 **Statički test.** Svi oglasi su poznati unapred, svaki vlasnik ima jedan oglas i svi prihvataju. A4 dobija iste oglase jedan po jedan i razmenjuje odmah. Prosek 5 seed-ova, udeo razmenjenih ljudi u odnosu na A3:
 

@@ -8,11 +8,13 @@ import rs.swapverse.graph.Graph;
 /**
  * Rules for edge {@code a -> b}: does the owner of {@code b} accept {@code a}, and how good is it.
  *
- * The edge exists if a's category was asked for (a related one only if the owner allows it), its
- * condition is at most one step below the wanted one, the extra cash fits the limit, the owners are
- * close enough or both use a courier, and the owner did not turn a down before. Level 3 means the
- * wanted condition and about the same value, 2 means one of the two is missing, 1 both. A related
- * category is always level 1.
+ * The edge exists if the cash to add or receive fits the limits, the owners are close enough or both
+ * use a courier, the owner did not turn a down before, and a is either a favourite or it fits: its
+ * category was asked for (a related one only if the owner allows it) and its condition is at most one
+ * step below the wanted one. A damaged item fits only an owner who asked for damaged ones.
+ *
+ * Level 3 means a favourite, or the wanted condition and about the same value; 2 means one of the two
+ * is missing, 1 both. A related category is always level 1.
  *
  * The weight is M + level with M = 2n + 1, so one more person in an exchange is always worth more
  * than any better fit.
@@ -28,20 +30,22 @@ public final class CompatibilityRules {
         if (a.ownerId() == b.ownerId() || receiverWish.declined().contains(a.listingId())) {
             return Optional.empty();
         }
-        boolean exactCategory = receiverWish.categories().contains(a.categoryId());
-        Integer parent = parentOf.get(a.categoryId());
-        boolean relatedCategory = receiverWish.acceptRelated() && parent != null
-                && receiverWish.categories().stream().anyMatch(c -> parent.equals(parentOf.get(c)));
-        int conditionGap = a.condition().stepsBelow(receiverWish.minCondition());
         long cash = a.valueMinor() - b.valueMinor();
-        if (!(exactCategory || relatedCategory)
-                || conditionGap > 1
-                || cash > receiverWish.maxCashMinor()
+        if (cash > receiverWish.maxCashMinor() || -cash > receiverWish.maxReceiveMinor()
                 || !reachable(a, b, receiverWish)) {
             return Optional.empty();
         }
         if (receiverWish.favourites().contains(a.listingId())) {
             return Optional.of(3);
+        }
+        boolean exactCategory = receiverWish.categories().contains(a.categoryId());
+        Integer parent = parentOf.get(a.categoryId());
+        boolean relatedCategory = receiverWish.acceptRelated() && parent != null
+                && receiverWish.categories().stream().anyMatch(c -> parent.equals(parentOf.get(c)));
+        int conditionGap = a.condition().stepsBelow(receiverWish.minCondition());
+        boolean unwantedDamage = a.condition() == Condition.DAMAGED && conditionGap > 0;
+        if (!(exactCategory || relatedCategory) || conditionGap > 1 || unwantedDamage) {
+            return Optional.empty();
         }
         if (!exactCategory) {
             return Optional.of(1);

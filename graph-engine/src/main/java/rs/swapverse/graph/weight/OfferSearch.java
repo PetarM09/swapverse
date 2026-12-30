@@ -74,6 +74,9 @@ final class OfferSearch {
         if (step > 0 && v - value > wish.maxCashMinor()) {
             return; // sorted by value: every further offer needs even more cash
         }
+        if (step < 0 && value - v > wish.maxReceiveMinor()) {
+            return; // and in this direction every further offer brings even more
+        }
         fronts.add(new Front(list, index, step, exact, Math.abs(v - value)));
     }
 
