@@ -16,6 +16,7 @@ import rs.swapverse.core.common.exception.ValidationException;
 import rs.swapverse.core.listing.OwnListings;
 import rs.swapverse.core.listing.domain.Listing;
 import rs.swapverse.core.listing.domain.ListingStatus;
+import rs.swapverse.core.market.MarketFeed;
 import rs.swapverse.core.preference.domain.PreferenceSet;
 import rs.swapverse.core.preference.domain.Preferences;
 import rs.swapverse.core.preference.repo.PreferenceSetRepository;
@@ -32,6 +33,7 @@ public class PreferenceService {
     private final OwnListings listings;
     private final CategoryRepository categories;
     private final ProfileRepository profiles;
+    private final MarketFeed market;
 
     @Transactional(readOnly = true)
     public PreferencesResponse get(long owner, long listingId) {
@@ -82,6 +84,9 @@ public class PreferenceService {
         int version = before == null ? 1 : listing.getPreferencesNo() + 1;
         PreferenceSet next = preferences.saveAndFlush(new PreferenceSet(listing.getId(), version, wanted, favourites));
         listing.setPreferencesNo(version);
+        if (listing.getStatus() != ListingStatus.DRAFT) {
+            market.changed(listing.getId());
+        }
         return next;
     }
 

@@ -18,12 +18,15 @@ public record ListingFilter(
         @Min(value = 1, message = "Od 1 do 500 km") @Max(value = 500, message = "Od 1 do 500 km") Integer maxKm,
         Boolean courier,
         @Min(value = 1, message = "Od 1 do 365 dana") @Max(value = 365, message = "Od 1 do 365 dana") Integer postedWithin,
+        Long offer,
+        Boolean accepting,
         ListingSort sort,
         @Min(value = 0, message = "Najmanje 0") Integer page,
         @Min(value = 1, message = "Od 1 do 50") @Max(value = 50, message = "Od 1 do 50") Integer size) {
     public ListingFilter {
         q = q == null ? "" : q.strip();
         courier = courier != null && courier;
+        accepting = accepting != null && accepting;
         sort = sort == null ? ListingSort.NEWEST : sort;
         page = page == null ? 0 : page;
         size = size == null ? 20 : size;

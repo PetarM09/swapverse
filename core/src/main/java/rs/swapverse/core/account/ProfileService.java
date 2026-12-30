@@ -10,6 +10,7 @@ import rs.swapverse.core.account.repo.ProfileRepository;
 import rs.swapverse.core.account.web.ChangeProfileRequest;
 import rs.swapverse.core.account.web.ProfileResponse;
 import rs.swapverse.core.common.exception.ValidationException;
+import rs.swapverse.core.market.MarketFeed;
 import rs.swapverse.core.place.repo.PlaceRepository;
 
 @Service
@@ -18,6 +19,7 @@ public class ProfileService {
     private final AccountRepository accounts;
     private final ProfileRepository profiles;
     private final PlaceRepository places;
+    private final MarketFeed market;
 
     @Transactional(readOnly = true)
     public ProfileResponse get(long accountId) {
@@ -40,6 +42,7 @@ public class ProfileService {
         if (change.placeId() != null) {
             profile.setPlace(places.findById(change.placeId())
                     .orElseThrow(() -> new ValidationException("placeId", "Izaberi deo grada iz spiska")));
+            market.ownerMoved(accountId);
         }
         if (change.maxDistanceKm() != null) {
             profile.setMaxDistanceKm(change.maxDistanceKm().shortValue());

@@ -18,8 +18,10 @@ import rs.swapverse.core.listing.web.ListingFilter;
 import rs.swapverse.core.listing.web.ListingResponse;
 import rs.swapverse.core.listing.web.ListingSort;
 import rs.swapverse.core.listing.web.ValueRangeResponse;
+import rs.swapverse.core.market.MatchService;
 import rs.swapverse.core.place.domain.Place;
 import rs.swapverse.core.place.repo.PlaceRepository;
+import rs.swapverse.messages.Neighbours;
 
 /** Listings for everybody: only published ones of people whose account is active. */
 @Service
@@ -30,6 +32,7 @@ public class ListingService {
     private final CategoryRepository categories;
     private final ProfileRepository profiles;
     private final PlaceRepository places;
+    private final MatchService matches;
 
     /** @param me null for a guest */
     public PageResponse<ListingCardResponse> find(SignedIn me, ListingFilter filter) {
@@ -40,8 +43,10 @@ public class ListingService {
         if (near == null && (filter.maxKm() != null || filter.sort() == ListingSort.NEAREST)) {
             throw new ValidationException("near", "Izaberi deo grada od kog se meri");
         }
-        return PageResponse.of(listings.findAll(ListingSpecifications.matching(filter, near),
-                PageRequest.of(filter.page(), filter.size())), listing -> ListingCardResponse.of(listing, near));
+        Neighbours neighbours = neighbours(me, filter);
+        return PageResponse.of(listings.findAll(ListingSpecifications.matching(filter, near, neighbours, me == null ? null : me.accountId()),
+                PageRequest.of(filter.page(), filter.size())), listing -> ListingCardResponse.of(listing, near,
+                neighbours == null ? null : neighbours.receivers().contains(listing.getId())));
     }
 
     public ListingResponse get(SignedIn me, long id, Integer near) {
@@ -53,6 +58,17 @@ public class ListingService {
     public ValueRangeResponse valueRange(String category) {
         checkCategory(category);
         return ValueRangeResponse.of(listings.valueRange(category));
+    }
+
+    /** Null if the person did not say which listing they offer. */
+    private Neighbours neighbours(SignedIn me, ListingFilter filter) {
+        if (me != null && filter.offer() != null) {
+            return matches.neighbours(me.accountId(), filter.offer());
+        }
+        if (filter.offer() != null || filter.accepting() || filter.sort() == ListingSort.BEST) {
+            throw new ValidationException("offer", "Izaberi svoj oglas sa kojim se poredi");
+        }
+        return null;
     }
 
     private Place measuredFrom(Integer near, SignedIn me) {

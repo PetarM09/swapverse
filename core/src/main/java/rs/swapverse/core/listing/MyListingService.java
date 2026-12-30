@@ -38,6 +38,7 @@ import rs.swapverse.core.listing.web.ListingVersionResponse;
 import rs.swapverse.core.listing.web.MyListingPageResponse;
 import rs.swapverse.core.listing.web.MyListingResponse;
 import rs.swapverse.core.listing.web.NewVersionRequest;
+import rs.swapverse.core.market.MarketFeed;
 import rs.swapverse.core.photo.PhotoService;
 import rs.swapverse.core.photo.web.PhotoResponse;
 import rs.swapverse.core.preference.PreferenceService;
@@ -58,6 +59,7 @@ public class MyListingService {
     private final PhotoService photos;
     private final PreferenceService preferences;
     private final OwnListings ownListings;
+    private final MarketFeed market;
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public MyListingPageResponse list(long owner, Set<ListingStatus> statuses, int page, int size) {
@@ -118,6 +120,7 @@ public class MyListingService {
         ListingVersion first = saveVersion(listing, 1, content);
         listing.publish(first, Instant.now().truncatedTo(ChronoUnit.MICROS));
         drafts.delete(draft);
+        market.changed(id);
         return response(listing, first);
     }
 
@@ -134,6 +137,7 @@ public class MyListingService {
         }
         ListingVersion next = saveVersion(listing, listing.getVersionNo() + 1, content);
         listing.show(next);
+        market.changed(id);
         return response(listing, next);
     }
 
@@ -164,6 +168,7 @@ public class MyListingService {
     private MyListingResponse move(long owner, long id, Set<ListingStatus> from, ListingStatus to) {
         Listing listing = ownListings.lock(owner, id, from);
         listing.setStatus(to);
+        market.changed(id);
         return response(listing, listing.getVersion());
     }
 

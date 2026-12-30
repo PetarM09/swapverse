@@ -39,6 +39,11 @@ public interface ListingRepository extends JpaRepository<Listing, Long>, JpaSpec
     List<Listing> findAllByOwnerIdAndStatusIn(Long ownerId, Collection<ListingStatus> statuses, Sort sort);
 
     @Query("""
+            SELECT l.id FROM Listing l WHERE l.owner.id = :ownerId
+              AND l.status IN (ListingStatus.ACTIVE, ListingStatus.PAUSED, ListingStatus.RESERVED) ORDER BY l.id""")
+    List<Long> findPublishedIds(long ownerId);
+
+    @Query("""
             SELECT new rs.swapverse.core.listing.repo.StatusCount(l.status, count(l)) FROM Listing l
             WHERE l.owner.id = :ownerId GROUP BY l.status""")
     List<StatusCount> countByStatus(long ownerId);

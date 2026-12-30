@@ -57,6 +57,7 @@ services:
       RABBITMQ_PORT: '5672'
       RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
       PHOTOS_DIR: /data/photos
+      MATCHING_URL: http://matching:8091
     ports:
       - '127.0.0.1:8090:8090'
     volumes:
@@ -79,10 +80,12 @@ services:
       RABBITMQ_HOST: rabbitmq
       RABBITMQ_PORT: '5672'
       RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
+      CORE_URL: http://core:8090
     ports:
       - '127.0.0.1:8091:8091'
     depends_on:
       rabbitmq: { condition: service_healthy }
+      core: { condition: service_healthy } # it loads the market from there
     healthcheck:
       test: ['CMD', 'curl', '-fsS', 'http://localhost:8091/actuator/health']
       interval: 5s

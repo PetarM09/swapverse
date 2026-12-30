@@ -97,7 +97,7 @@ class ListingSearchIT extends IntegrationTest {
 
     @Test
     void wrongFiltersAreRefusedWithTheNameOfTheField() {
-        for (String wrong : List.of("minCondition=FAIR", "minValue=-1", "maxValue=mnogo", "maxKm=0", "postedWithin=0", "sort=BEST",
+        for (String wrong : List.of("minCondition=FAIR", "minValue=-1", "maxValue=mnogo", "maxKm=0", "postedWithin=0", "sort=SMALLEST",
                 "page=-1", "size=51", "category=ne-postoji", "category=%00", "near=999999", "q=%00")) {
             Answer answer = guest.get("/api/listings?" + wrong);
             assertThat(answer.status()).as(wrong).isEqualTo(422);

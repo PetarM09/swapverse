@@ -31,10 +31,17 @@ spring:
     port: ${RABBITMQ_PORT:5682}
     username: swapverse
     password: ${RABBITMQ_PASSWORD:}
+    publisher-confirm-type: simple
     listener:
       simple:
         # a message that cannot be handled must not come back forever
         default-requeue-rejected: false
+
+  task:
+    scheduling:
+      pool:
+        # sending changes does not wait for the slower cleaning jobs
+        size: 2
 
 server:
   port: 8090
@@ -54,6 +61,13 @@ management:
   endpoint:
     health:
       show-components: always
+
+matching:
+  url: ${MATCHING_URL:http://localhost:8091}
+
+market:
+  # how long a change can wait before the matching service hears about it
+  publish-every: 300ms
 
 photos:
   directory: ${PHOTOS_DIR:data/photos}

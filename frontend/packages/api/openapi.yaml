@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: SWAPVERSE API
-  version: 0.4.0
+  version: 0.5.0
   description: |
     The agreement between the web app and the `core` service. A path is written here first.
 
@@ -217,12 +217,23 @@ paths:
             type: integer
             minimum: 1
             maximum: 365
+        - name: offer
+          in: query
+          description: Id of my published listing the others are compared with. Each card then says if its owner would accept it.
+          schema:
+            type: integer
+        - name: accepting
+          in: query
+          description: Only listings whose owner would accept `offer`
+          schema:
+            type: boolean
+            default: false
         - name: sort
           in: query
           description: NEAREST needs a place to measure from
           schema:
             type: string
-            enum: [NEWEST, NEAREST]
+            enum: [NEWEST, NEAREST, BEST]
             default: NEWEST
         - name: page
           in: query
@@ -247,6 +258,8 @@ paths:
                 $ref: '#/components/schemas/ListingPage'
         '422':
           $ref: '#/components/responses/Invalid'
+        '503':
+          $ref: '#/components/responses/MatchingUnavailable'
   /api/listings/value-range:
     get:
       operationId: getValueRange
@@ -516,6 +529,64 @@ paths:
           $ref: '#/components/responses/ListingChanged'
         '422':
           $ref: '#/components/responses/Invalid'
+  /api/me/listings/{id}/preferences/preview:
+    post:
+      operationId: previewMatches
+      summary: What would fit with preferences that are just being chosen. Nothing is saved.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+        - $ref: '#/components/parameters/MatchCount'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PreferencesPreview'
+      responses:
+        '200':
+          description: The matches
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Matches'
+        '401':
+          $ref: '#/components/responses/NotSignedIn'
+        '404':
+          $ref: '#/components/responses/NoListing'
+        '422':
+          $ref: '#/components/responses/Invalid'
+        '503':
+          $ref: '#/components/responses/MatchingUnavailable'
+  /api/me/listings/{id}/matches:
+    get:
+      operationId: getMatches
+      summary: Listings that fit mine now, with the saved preferences.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+        - $ref: '#/components/parameters/MatchCount'
+      responses:
+        '200':
+          description: The matches
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Matches'
+        '401':
+          $ref: '#/components/responses/NotSignedIn'
+        '404':
+          $ref: '#/components/responses/NoListing'
+        '422':
+          $ref: '#/components/responses/Invalid'
+        '503':
+          $ref: '#/components/responses/MatchingUnavailable'
   /api/me/listings/{id}/wishes/{wantedId}:
     delete:
       operationId: deleteWish
@@ -829,6 +900,16 @@ paths:
         '422':
           $ref: '#/components/responses/Invalid'
 components:
+  parameters:
+    MatchCount:
+      name: size
+      in: query
+      description: How many of the best ones to send
+      schema:
+        type: integer
+        minimum: 0
+        maximum: 20
+        default: 5
   responses:
     Invalid:
       description: Something in the request is wrong, code `INVALID`; `errors` says what
@@ -846,6 +927,12 @@ components:
       description: >-
         There is no such listing, code `NOT_FOUND`. Somebody else's listing in `/api/me` and one that is
         not public get the same answer.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    MatchingUnavailable:
+      description: The matching service does not answer, code `MATCHING_UNAVAILABLE`. Everything else still works.
       content:
         application/problem+json:
           schema:
@@ -1150,6 +1237,74 @@ components:
           type: integer
           minimum: 1
           maximum: 20
+    PreferencesPreview:
+      type: object
+      required: [categories, acceptRelated, minCondition]
+      properties:
+        categories:
+          description: Slugs of precise categories
+          type: array
+          items:
+            type: string
+        acceptRelated:
+          type: boolean
+        minCondition:
+          $ref: '#/components/schemas/Condition'
+        maxPayMinor:
+          description: Nothing is left out because of a limit that is not sent
+          type: [integer, 'null']
+          minimum: 0
+        maxReceiveMinor:
+          type: [integer, 'null']
+          minimum: 0
+        maxDistanceKm:
+          type: [integer, 'null']
+          minimum: 1
+        valueMinor:
+          description: By default the value of the listing
+          type: [integer, 'null']
+          minimum: 1
+        courier:
+          description: By default the same as in the listing
+          type: [boolean, 'null']
+    Matches:
+      type: object
+      required: [total, excellent, good, weak, byCourier, best]
+      properties:
+        total:
+          description: At most 1000 are counted
+          type: integer
+        excellent:
+          type: integer
+        good:
+          type: integer
+        weak:
+          type: integer
+        byCourier:
+          description: How many of them are too far to go for, but can be sent
+          type: integer
+        best:
+          type: array
+          items:
+            $ref: '#/components/schemas/Match'
+    Match:
+      type: object
+      required: [listing, level, reasons, netCashMinor]
+      properties:
+        listing:
+          $ref: '#/components/schemas/ListingCard'
+        level:
+          type: string
+          enum: [EXCELLENT, GOOD, WEAK]
+        reasons:
+          description: One of the first two or RELATED stands alone; the other two can come together
+          type: array
+          items:
+            type: string
+            enum: [FAVOURITE, FITS, CONDITION_LOWER, VALUE_FAR, RELATED]
+        netCashMinor:
+          description: Positive if I would pay, negative if I would receive
+          type: integer
     NewWish:
       type: object
       required: [wantedId, listingIds]
@@ -1354,8 +1509,12 @@ components:
           place,
           distanceKm,
           publishedAt,
+          acceptsOffer,
         ]
       properties:
+        acceptsOffer:
+          description: Would its owner accept my `offer`; null when nothing is offered
+          type: [boolean, 'null']
         wants:
           description: Categories the owner wants
           type: array
