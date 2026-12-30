@@ -7,7 +7,8 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.rabbitmq.RabbitMQContainer;
 
 /** The whole service with a real PostgreSQL and RabbitMQ, started once for all tests that extend it. */
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = "SECURE_COOKIES=false")
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, 
+        properties = {"SECURE_COOKIES=false", "PHOTOS_DIR=target/photos"})
 @Testcontainers(disabledWithoutDocker = true)
 public abstract class IntegrationTest {
     @ServiceConnection

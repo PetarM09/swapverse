@@ -32,7 +32,7 @@ class CoreServiceIT extends IntegrationTest {
     @Test
     void flywayAppliesAllMigrationsAtStart() {
         assertThat(db.sql("SELECT version FROM flyway_schema_history WHERE success ORDER BY installed_rank")
-                .query(String.class).list()).containsExactly("001", "002", "003", "004", "005");
+                .query(String.class).list()).containsExactly("001", "002", "003", "004", "005", "006", "007");
     }
 
     @Test

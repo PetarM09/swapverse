@@ -56,8 +56,11 @@ services:
       RABBITMQ_HOST: rabbitmq
       RABBITMQ_PORT: '5672'
       RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
+      PHOTOS_DIR: /data/photos
     ports:
       - '127.0.0.1:8090:8090'
+    volumes:
+      - photos:/data
     depends_on:
       postgres: { condition: service_healthy }
       rabbitmq: { condition: service_healthy }
@@ -113,3 +116,4 @@ services:
 volumes:
   databases:
   messages:
+  photos:

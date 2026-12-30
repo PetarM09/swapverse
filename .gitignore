@@ -9,6 +9,10 @@
 *.class
 *.log
 
+# Uploaded photos, when core is started outside Docker
+/data/
+/core/data/
+
 # IDE / OS
 .idea/
 .vscode/

@@ -92,7 +92,7 @@ class MigrationIT {
     }
 
     private void listing(String condition) {
-        long id = db.sql("INSERT INTO listing(owner_id, status) VALUES (1, 'ACTIVE') RETURNING id")
+        long id = db.sql("INSERT INTO listing(owner_id) VALUES (1) RETURNING id")
                 .query(Long.class).single();
         db.sql("""
                 INSERT INTO listing_version(listing_id, version_no, category_id, title, description,
