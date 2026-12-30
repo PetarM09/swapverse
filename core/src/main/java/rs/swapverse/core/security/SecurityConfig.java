@@ -28,7 +28,8 @@ class SecurityConfig {
                 .authorizeHttpRequests(rules -> rules
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/auth/sign-up", "/api/auth/sign-in", "/api/auth/sign-out").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/places").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/places", "/api/categories", "/api/categories/*",
+                                "/api/listings", "/api/listings/*", "/api/photos/*").permitAll()
                         // not for the public: the web server in front passes on only /api
                         .requestMatchers("/internal/**", "/actuator/health/**").permitAll()
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
