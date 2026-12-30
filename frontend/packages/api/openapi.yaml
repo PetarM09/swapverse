@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: SWAPVERSE API
-  version: 0.3.0
+  version: 0.4.0
   description: |
     The agreement between the web app and the `core` service. A path is written here first.
 
@@ -463,6 +463,83 @@ paths:
                 $ref: '#/components/schemas/Problem'
         '422':
           $ref: '#/components/responses/Invalid'
+  /api/me/listings/{id}/preferences:
+    get:
+      operationId: getPreferences
+      summary: What I want for this listing. For a new draft these are the defaults, with a null version.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: What I want
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Preferences'
+        '401':
+          $ref: '#/components/responses/NotSignedIn'
+        '404':
+          $ref: '#/components/responses/NoListing'
+    put:
+      operationId: changePreferences
+      summary: >-
+        Replaces what I want; wishes stay as they are. For a published listing this makes a new version,
+        unless nothing differs.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PreferencesChange'
+      responses:
+        '200':
+          description: What I want now
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Preferences'
+        '401':
+          $ref: '#/components/responses/NotSignedIn'
+        '404':
+          $ref: '#/components/responses/NoListing'
+        '409':
+          $ref: '#/components/responses/ListingChanged'
+        '422':
+          $ref: '#/components/responses/Invalid'
+  /api/me/listings/{id}/wishes/{wantedId}:
+    delete:
+      operationId: deleteWish
+      summary: Forgets that I want that listing for this one. Also fine if I never did.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: wantedId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '204':
+          description: Forgotten
+        '401':
+          $ref: '#/components/responses/NotSignedIn'
+        '404':
+          $ref: '#/components/responses/NoListing'
+        '409':
+          $ref: '#/components/responses/ListingChanged'
   /api/me/listings/{id}/publish:
     post:
       operationId: publishListing
@@ -489,7 +566,7 @@ paths:
         '422':
           description: >-
             Something is missing, code `INVALID`. The field `place` means that the owner has not chosen
-            a part of town in the profile.
+            a part of town in the profile, `categories` that nothing is wanted yet.
           content:
             application/problem+json:
               schema:
@@ -616,6 +693,73 @@ paths:
           $ref: '#/components/responses/ListingChanged'
         '422':
           $ref: '#/components/responses/Invalid'
+  /api/me/wishes:
+    get:
+      operationId: myWishes
+      summary: Listings of others that I want, each with my listing I would give for it.
+      responses:
+        '200':
+          description: Newest listings of mine first
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Wish'
+        '401':
+          $ref: '#/components/responses/NotSignedIn'
+    post:
+      operationId: addWish
+      summary: >-
+        I want this listing for one or more of mine, drafts included. Either all of them get the wish
+        or none does.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewWish'
+      responses:
+        '204':
+          description: Saved
+        '401':
+          $ref: '#/components/responses/NotSignedIn'
+        '404':
+          $ref: '#/components/responses/NoListing'
+        '409':
+          description: >-
+            One of my listings cannot be given for it, code `WISH_BLOCKED` with `reason` and `listingId`; or it
+            already has 50 wishes, code `TOO_MANY_WISHES`; or it is no longer mine to give, code `LISTING_CHANGED`
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '422':
+          $ref: '#/components/responses/Invalid'
+  /api/me/wishes/options:
+    get:
+      operationId: wishOptions
+      summary: Which of my published listings I could give for this one, and why not for the others.
+      parameters:
+        - name: listing
+          in: query
+          description: The listing I want
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: One for each of my active, paused and reserved listings
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/WishOption'
+        '401':
+          $ref: '#/components/responses/NotSignedIn'
+        '404':
+          $ref: '#/components/responses/NoListing'
   /api/photos/{id}:
     get:
       operationId: getPhoto
@@ -936,10 +1080,153 @@ components:
           items:
             type: string
             format: uuid
+    Preferences:
+      type: object
+      required: [version, categories, acceptRelated, minCondition, maxPayMinor, maxReceiveMinor, maxDistanceKm]
+      properties:
+        version:
+          description: Null until something is saved
+          type: [integer, 'null']
+        categories:
+          description: An item from any of them is fine, the order means nothing
+          type: array
+          items:
+            $ref: '#/components/schemas/CategoryName'
+        acceptRelated:
+          description: Also categories of the same kind, always as a weaker match
+          type: boolean
+        minCondition:
+          description: >-
+            One step worse is offered too, but not as a perfect match. Damaged items are offered only when
+            this is `DAMAGED`.
+          allOf:
+            - $ref: '#/components/schemas/Condition'
+        maxPayMinor:
+          description: In para, a strict limit
+          type: integer
+        maxReceiveMinor:
+          description: In para, a strict limit; null means no limit
+          type: [integer, 'null']
+        maxDistanceKm:
+          description: A strict limit, unless both sides can use a courier
+          type: integer
+    PreferencesChange:
+      type: object
+      required: [categories, acceptRelated, minCondition, maxPayMinor, maxDistanceKm]
+      properties:
+        basedOn:
+          description: The version the person was looking at. Needed only for a published listing.
+          type: [integer, 'null']
+        categories:
+          description: Slugs of precise categories. Only a draft can have none.
+          type: array
+          maxItems: 100
+          items:
+            type: string
+        acceptRelated:
+          type: boolean
+        minCondition:
+          $ref: '#/components/schemas/Condition'
+        maxPayMinor:
+          description: In para, whole dinars
+          type: integer
+          minimum: 0
+          maximum: 10000000000
+        maxReceiveMinor:
+          description: In para, whole dinars; null means no limit
+          type: [integer, 'null']
+          minimum: 0
+          maximum: 10000000000
+        maxDistanceKm:
+          type: integer
+          minimum: 1
+          maximum: 20
+    NewWish:
+      type: object
+      required: [wantedId, listingIds]
+      properties:
+        wantedId:
+          description: Somebody else's active or reserved listing
+          type: integer
+        listingIds:
+          description: My listings I would give for it
+          type: array
+          minItems: 1
+          maxItems: 20
+          items:
+            type: integer
+    WishBlock:
+      description: >-
+        Why my listing cannot be given. The cash and distance limits are those of my listing;
+        `IN_PROPOSAL` means that it is reserved.
+      type: string
+      enum: [PAY_LIMIT, RECEIVE_LIMIT, DISTANCE, IN_PROPOSAL, PAUSED]
+    WishOption:
+      type: object
+      required: [listingId, title, photo, netCashMinor, distanceKm, limit, blocked, wished]
+      properties:
+        listingId:
+          type: integer
+        title:
+          type: string
+        photo:
+          $ref: '#/components/schemas/Photo'
+        netCashMinor:
+          description: Positive - I would pay, negative - I would receive
+          type: integer
+        distanceKm:
+          type: number
+        limit:
+          description: The limit that is in the way, in para or kilometres; null if none is
+          type: [integer, 'null']
+        blocked:
+          description: Null if it can be given
+          oneOf:
+            - $ref: '#/components/schemas/WishBlock'
+            - type: 'null'
+        wished:
+          description: This wish already exists
+          type: boolean
+    WishState:
+      description: >-
+        `DRAFT` and `PAUSED` are about my listing; `GONE` - the wanted one is not on the market now
+      type: string
+      enum: [WAITING, DRAFT, PAUSED, GONE]
+    Wish:
+      type: object
+      required: [wanted, listingId, listingTitle, state]
+      properties:
+        wanted:
+          $ref: '#/components/schemas/WantedListing'
+        listingId:
+          description: My listing
+          type: integer
+        listingTitle:
+          type: string
+        state:
+          $ref: '#/components/schemas/WishState'
+    WantedListing:
+      type: object
+      required: [id, title, valueMinor, photo, ownerFirstName, distanceKm]
+      properties:
+        id:
+          type: integer
+        title:
+          type: string
+        valueMinor:
+          type: integer
+        photo:
+          $ref: '#/components/schemas/Photo'
+        ownerFirstName:
+          type: string
+        distanceKm:
+          type: [number, 'null']
     MyListing:
       type: object
-      required: [id, status, version, title, description, category, condition, valueMinor, courier, photos, createdAt, publishedAt, changedAt]
+      required: [id, status, version, title, description, category, condition, valueMinor, courier, photos, wants, createdAt, publishedAt, changedAt]
       properties:
+        wants:
+          $ref: '#/components/schemas/Preferences'
         id:
           type: integer
         status:
@@ -1028,8 +1315,13 @@ components:
             $ref: '#/components/schemas/Photo'
     ListingCard:
       type: object
-      required: [id, title, category, condition, valueMinor, courier, photo, place, distanceKm, publishedAt]
+      required: [id, title, category, condition, valueMinor, courier, photo, wants, place, distanceKm, publishedAt]
       properties:
+        wants:
+          description: Categories the owner wants
+          type: array
+          items:
+            $ref: '#/components/schemas/CategoryName'
         id:
           type: integer
         title:
@@ -1068,8 +1360,10 @@ components:
           type: integer
     Listing:
       type: object
-      required: [id, version, title, description, category, condition, valueMinor, courier, photos, owner, place, distanceKm, publishedAt]
+      required: [id, version, title, description, category, condition, valueMinor, courier, photos, wants, owner, place, distanceKm, publishedAt]
       properties:
+        wants:
+          $ref: '#/components/schemas/Preferences'
         id:
           type: integer
         version:
@@ -1164,6 +1458,13 @@ components:
           type: string
         attemptsLeft:
           description: Only with a wrong sign-in
+          type: integer
+        reason:
+          description: Only with `WISH_BLOCKED`
+          allOf:
+            - $ref: '#/components/schemas/WishBlock'
+        listingId:
+          description: Only with `WISH_BLOCKED`
           type: integer
         listingStatus:
           description: Only with `LISTING_CHANGED`, the status the listing is in now
