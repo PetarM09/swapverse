@@ -8,7 +8,7 @@ import java.util.Map;
 import java.util.UUID;
 import rs.swapverse.core.Browser;
 import rs.swapverse.core.Browser.Answer;
-import rs.swapverse.core.photo.Pictures;
+import rs.swapverse.core.photo.storage.Pictures;
 import tools.jackson.databind.JsonNode;
 
 /** A signed-in person with a part of town, and shortcuts for making listings. */

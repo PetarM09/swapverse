@@ -18,7 +18,7 @@ import rs.swapverse.core.Browser;
 import rs.swapverse.core.Browser.Answer;
 import rs.swapverse.core.IntegrationTest;
 import rs.swapverse.core.photo.PhotoCleanup;
-import rs.swapverse.core.photo.Pictures;
+import rs.swapverse.core.photo.storage.Pictures;
 
 class ListingPhotosIT extends IntegrationTest {
     private static final int MB = 1024 * 1024;

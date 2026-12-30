@@ -7,6 +7,7 @@ import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import rs.swapverse.core.probe.web.ProbeResponse;
 
 /** One probe that waits for the answers of the given services. */
 final class PendingProbe {
@@ -27,8 +28,8 @@ final class PendingProbe {
         }
     }
 
-    ProbeResult await(Duration timeout) throws InterruptedException {
+    ProbeResponse await(Duration timeout) throws InterruptedException {
         boolean complete = missing.await(timeout.toMillis(), TimeUnit.MILLISECONDS);
-        return new ProbeResult(complete, new TreeMap<>(answers));
+        return new ProbeResponse(complete, new TreeMap<>(answers));
     }
 }

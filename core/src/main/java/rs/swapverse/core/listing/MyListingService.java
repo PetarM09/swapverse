@@ -1,151 +1,218 @@
 package rs.swapverse.core.listing;
 
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import org.springframework.http.HttpStatus;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
-import rs.swapverse.core.category.CategoryRepository;
-import rs.swapverse.core.photo.Photo;
+import rs.swapverse.core.account.repo.AccountRepository;
+import rs.swapverse.core.account.repo.ProfileRepository;
+import rs.swapverse.core.category.domain.Category;
+import rs.swapverse.core.category.repo.CategoryRepository;
+import rs.swapverse.core.common.exception.ApiException;
+import rs.swapverse.core.common.exception.ConflictException;
+import rs.swapverse.core.common.exception.FieldProblem;
+import rs.swapverse.core.common.exception.NotFoundException;
+import rs.swapverse.core.common.exception.ValidationException;
+import rs.swapverse.core.listing.domain.Listing;
+import rs.swapverse.core.listing.domain.ListingContent;
+import rs.swapverse.core.listing.domain.ListingDraft;
+import rs.swapverse.core.listing.domain.ListingStatus;
+import rs.swapverse.core.listing.domain.ListingVersion;
+import rs.swapverse.core.listing.repo.ListingDraftRepository;
+import rs.swapverse.core.listing.repo.ListingRepository;
+import rs.swapverse.core.listing.repo.ListingVersionRepository;
+import rs.swapverse.core.listing.repo.StatusCount;
+import rs.swapverse.core.listing.web.ChangeDraftRequest;
+import rs.swapverse.core.listing.web.ListingVersionResponse;
+import rs.swapverse.core.listing.web.MyListingPageResponse;
+import rs.swapverse.core.listing.web.MyListingResponse;
+import rs.swapverse.core.listing.web.NewVersionRequest;
 import rs.swapverse.core.photo.PhotoService;
-import rs.swapverse.core.web.ApiException;
-import rs.swapverse.core.web.FieldProblem;
+import rs.swapverse.core.photo.web.PhotoResponse;
 
 /** What an owner can do with a listing. Each change first locks the listing and then checks its status. */
 @Service
-class MyListingService {
+@RequiredArgsConstructor
+public class MyListingService {
     private static final Set<ListingStatus> CHANGEABLE = EnumSet.of(ListingStatus.ACTIVE, ListingStatus.PAUSED);
+    private static final Sort NEWEST = Sort.by(Sort.Direction.DESC, "createdAt", "id");
 
     private final ListingRepository listings;
+    private final ListingDraftRepository drafts;
+    private final ListingVersionRepository versions;
     private final CategoryRepository categories;
+    private final AccountRepository accounts;
+    private final ProfileRepository profiles;
     private final PhotoService photos;
 
-    MyListingService(ListingRepository listings, CategoryRepository categories, PhotoService photos) {
-        this.listings = listings;
-        this.categories = categories;
-        this.photos = photos;
-    }
-
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    public MyListingPage list(long owner, Set<ListingStatus> statuses, int page, int size) {
+    public MyListingPageResponse list(long owner, Set<ListingStatus> statuses, int page, int size) {
         Set<ListingStatus> wanted = statuses.isEmpty() ? EnumSet.allOf(ListingStatus.class) : statuses;
-        Map<ListingStatus, Long> counts = listings.count(owner);
-        long total = wanted.stream().mapToLong(counts::get).sum();
-        return new MyListingPage(listings.find(owner, wanted, page, size), page, size, total, counts);
+        Page<Listing> found = listings.findAllByOwnerIdAndStatusIn(owner, wanted, PageRequest.of(page, size, NEWEST));
+        Map<Long, ListingDraft> draftsById = drafts.findAllById(found.map(Listing::getId)).stream()
+                .collect(Collectors.toMap(ListingDraft::getListingId, Function.identity()));
+        List<MyListingResponse> items = found.stream().map(listing -> listing.getStatus() == ListingStatus.DRAFT
+                ? MyListingResponse.of(listing, draftsById.get(listing.getId()))
+                : MyListingResponse.of(listing, listing.getVersion())).toList();
+        return new MyListingPageResponse(items, page, size, found.getTotalElements(), countByStatus(owner));
     }
 
-    public MyListing get(long owner, long id) {
-        return listings.find(owner, id).orElseThrow(MyListingService::notFound);
+    @Transactional(readOnly = true)
+    public MyListingResponse get(long owner, long id) {
+        return response(find(owner, id));
     }
 
-    public List<ListingVersion> versions(long owner, long id) {
-        get(owner, id);
-        return listings.versions(id);
+    @Transactional(readOnly = true)
+    public List<ListingVersionResponse> versions(long owner, long id) {
+        find(owner, id);
+        return versions.findAllOfListing(id).stream().map(ListingVersionResponse::of).toList();
     }
 
     @Transactional
-    public MyListing createDraft(long owner, DraftChange change) {
-        long id = listings.createDraft(owner);
-        saveDraft(id, change.over(Content.EMPTY));
-        return get(owner, id);
+    public MyListingResponse createDraft(long owner, ChangeDraftRequest change) {
+        Listing listing = listings.save(new Listing(accounts.getReferenceById(owner)));
+        return fill(listing, drafts.save(new ListingDraft(listing.getId())), change);
     }
 
     @Transactional
-    public MyListing changeDraft(long owner, long id, DraftChange change) {
-        saveDraft(id, change.over(locked(owner, id, EnumSet.of(ListingStatus.DRAFT)).content()));
-        return get(owner, id);
+    public MyListingResponse changeDraft(long owner, long id, ChangeDraftRequest change) {
+        Listing listing = locked(owner, id, EnumSet.of(ListingStatus.DRAFT));
+        return fill(listing, draft(id), change);
     }
 
     @Transactional
     public void deleteDraft(long owner, long id) {
-        locked(owner, id, EnumSet.of(ListingStatus.DRAFT));
+        Listing listing = locked(owner, id, EnumSet.of(ListingStatus.DRAFT));
         photos.deleteAll(id);
-        listings.delete(id);
+        drafts.delete(draft(id));
+        listings.delete(listing);
     }
 
     @Transactional
-    public MyListing publish(long owner, long id) {
-        Content content = locked(owner, id, EnumSet.of(ListingStatus.DRAFT)).content();
+    public MyListingResponse publish(long owner, long id) {
+        Listing listing = locked(owner, id, EnumSet.of(ListingStatus.DRAFT));
+        ListingDraft draft = draft(id);
+        ListingContent content = draft.content();
         List<FieldProblem> missing = missing(content);
-        if (!listings.ownerHasPlace(owner)) {
+        if (profiles.findById(owner).map(profile -> profile.getPlace() == null).orElse(true)) {
             missing.add(new FieldProblem("place", "Izaberi svoj deo grada u profilu"));
         }
         refuse(missing);
-        listings.addVersion(id, 1, content, checked(id, content));
-        listings.publish(id);
-        return get(owner, id);
+        ListingVersion first = saveVersion(listing, 1, content);
+        listing.publish(first, Instant.now().truncatedTo(ChronoUnit.MICROS));
+        drafts.delete(draft);
+        return MyListingResponse.of(listing, first);
     }
 
     @Transactional
-    public MyListing addVersion(long owner, long id, NewVersion change) {
-        MyListing now = locked(owner, id, CHANGEABLE);
-        if (!now.version().equals(change.basedOn())) {
-            throw changed(now.status());
+    public MyListingResponse addVersion(long owner, long id, NewVersionRequest change) {
+        Listing listing = locked(owner, id, CHANGEABLE);
+        if (!listing.getVersionNo().equals(change.basedOn())) {
+            throw changed(listing.getStatus());
         }
-        Content content = change.content();
+        ListingContent content = change.content();
         refuse(missing(content));
-        long categoryId = checked(id, content);
-        if (!content.equals(now.content())) {
-            listings.addVersion(id, now.version() + 1, content, categoryId);
+        if (content.equals(listing.getVersion().content())) {
+            return MyListingResponse.of(listing, listing.getVersion());
         }
-        return get(owner, id);
+        ListingVersion next = saveVersion(listing, listing.getVersionNo() + 1, content);
+        listing.show(next);
+        return MyListingResponse.of(listing, next);
     }
 
     @Transactional
-    public MyListing pause(long owner, long id) {
+    public MyListingResponse pause(long owner, long id) {
         return move(owner, id, EnumSet.of(ListingStatus.ACTIVE), ListingStatus.PAUSED);
     }
 
     @Transactional
-    public MyListing resume(long owner, long id) {
+    public MyListingResponse resume(long owner, long id) {
         return move(owner, id, EnumSet.of(ListingStatus.PAUSED), ListingStatus.ACTIVE);
     }
 
     @Transactional
-    public MyListing withdraw(long owner, long id) {
+    public MyListingResponse withdraw(long owner, long id) {
         return move(owner, id, CHANGEABLE, ListingStatus.WITHDRAWN);
     }
 
     /** Not a transaction, because making the smaller pictures takes a while. */
-    public Photo addPhoto(long owner, long id, byte[] bytes) {
-        ListingStatus status = get(owner, id).status();
+    public PhotoResponse addPhoto(long owner, long id, byte[] bytes) {
+        ListingStatus status = find(owner, id).getStatus();
         if (status == ListingStatus.TRADED || status == ListingStatus.WITHDRAWN) {
             throw changed(status);
         }
-        return photos.add(id, bytes);
+        return PhotoResponse.of(photos.add(id, bytes));
     }
 
-    private MyListing move(long owner, long id, Set<ListingStatus> from, ListingStatus to) {
-        locked(owner, id, from);
-        listings.changeStatus(id, to);
-        return get(owner, id);
+    private MyListingResponse move(long owner, long id, Set<ListingStatus> from, ListingStatus to) {
+        Listing listing = locked(owner, id, from);
+        listing.setStatus(to);
+        return MyListingResponse.of(listing, listing.getVersion());
     }
 
-    private MyListing locked(long owner, long id, Set<ListingStatus> allowed) {
-        if (!listings.lock(owner, id)) {
-            throw notFound();
+    private Listing find(long owner, long id) {
+        return listings.findByIdAndOwnerId(id, owner).orElseThrow(MyListingService::notFound);
+    }
+
+    private Listing locked(long owner, long id, Set<ListingStatus> allowed) {
+        Listing listing = listings.lock(id, owner).orElseThrow(MyListingService::notFound);
+        if (!allowed.contains(listing.getStatus())) {
+            throw changed(listing.getStatus());
         }
-        MyListing now = get(owner, id);
-        if (!allowed.contains(now.status())) {
-            throw changed(now.status());
+        return listing;
+    }
+
+    private ListingDraft draft(long id) {
+        return drafts.findById(id).orElseThrow();
+    }
+
+    private MyListingResponse response(Listing listing) {
+        return listing.getStatus() == ListingStatus.DRAFT ? MyListingResponse.of(listing, draft(listing.getId()))
+                : MyListingResponse.of(listing, listing.getVersion());
+    }
+
+    private MyListingResponse fill(Listing listing, ListingDraft draft, ChangeDraftRequest change) {
+        ListingContent content = change.over(draft.content());
+        draft.fill(content, checkedCategory(listing.getId(), content));
+        drafts.flush();
+        return MyListingResponse.of(listing, draft);
+    }
+
+    private ListingVersion saveVersion(Listing listing, int number, ListingContent content) {
+        Category category = checkedCategory(listing.getId(), content);
+        return versions.saveAndFlush(new ListingVersion(listing.getId(), number, content, category));
+    }
+
+    private Map<ListingStatus, Long> countByStatus(long owner) {
+        Map<ListingStatus, Long> counts = new EnumMap<>(ListingStatus.class);
+        for (ListingStatus status : ListingStatus.values()) {
+            counts.put(status, 0L);
         }
-        return now;
+        for (StatusCount count : listings.countByStatus(owner)) {
+            counts.put(count.status(), count.listings());
+        }
+        return counts;
     }
 
-    private void saveDraft(long id, Content content) {
-        listings.saveDraft(id, content, checked(id, content));
-    }
-
-    /** Refuses what can never be right, also in a draft. Returns the id of the category, null if there is none yet. */
-    private Long checked(long id, Content content) {
+    /** Refuses what can never be right, also in a draft. Returns the category, null if there is none yet. */
+    private Category checkedCategory(long id, ListingContent content) {
         List<FieldProblem> problems = new ArrayList<>();
-        Long categoryId = content.category() == null ? null : categories.preciseId(content.category()).orElse(null);
-        if (content.category() != null && categoryId == null) {
+        Category category = content.category() == null ? null : categories.findPreciseBySlug(content.category()).orElse(null);
+        if (content.category() != null && category == null) {
             problems.add(new FieldProblem("category", "Izaberi najprecizniju kategoriju iz spiska"));
         }
         if (content.valueMinor() != null && content.valueMinor() % 100 != 0) {
@@ -157,10 +224,10 @@ class MyListingService {
             problems.add(new FieldProblem("photos", "Slika više ne postoji, dodaj je ponovo"));
         }
         refuse(problems);
-        return categoryId;
+        return category;
     }
 
-    private static List<FieldProblem> missing(Content content) {
+    private static List<FieldProblem> missing(ListingContent content) {
         List<FieldProblem> missing = new ArrayList<>();
         if (content.photos().isEmpty()) {
             missing.add(new FieldProblem("photos", "Dodaj bar jednu sliku"));
@@ -185,16 +252,16 @@ class MyListingService {
 
     private static void refuse(List<FieldProblem> problems) {
         if (!problems.isEmpty()) {
-            throw ApiException.invalid(problems);
+            throw new ValidationException(problems);
         }
     }
 
     private static ApiException notFound() {
-        return new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "Taj oglas ne postoji");
+        return new NotFoundException("Taj oglas ne postoji");
     }
 
     private static ApiException changed(ListingStatus status) {
-        return new ApiException(HttpStatus.CONFLICT, "LISTING_CHANGED", "Oglas se u međuvremenu promenio, osveži stranu")
+        return new ConflictException("LISTING_CHANGED", "Oglas se u međuvremenu promenio, osveži stranu")
                 .with("listingStatus", status);
     }
 }

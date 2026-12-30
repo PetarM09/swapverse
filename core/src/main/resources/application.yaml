@@ -8,6 +8,15 @@ spring:
     url: ${DB_URL:jdbc:postgresql://localhost:5442/swapverse_core}
     username: swapverse_core
     password: ${CORE_DB_PASSWORD:}
+  jpa:
+    open-in-view: false
+    hibernate:
+      # the service does not start if an entity and its table differ
+      ddl-auto: validate
+    properties:
+      hibernate:
+        # a page of listings loads its versions, photos and places in a few queries, not one by one
+        default_batch_fetch_size: 50
   session:
     jdbc:
       # Flyway makes the tables
@@ -48,3 +57,8 @@ management:
 
 photos:
   directory: ${PHOTOS_DIR:data/photos}
+
+logging:
+  level:
+    # it writes the refused values, e.g. an email address; what is not expected is logged by GlobalExceptionHandler
+    org.hibernate.orm.jdbc.error: "off"

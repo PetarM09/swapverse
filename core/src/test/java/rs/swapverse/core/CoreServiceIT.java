@@ -15,7 +15,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import rs.swapverse.core.probe.ProbeResult;
+import rs.swapverse.core.probe.web.ProbeResponse;
 import rs.swapverse.core.probe.ProbeService;
 import rs.swapverse.messages.ProbeAnswered;
 import rs.swapverse.messages.ProbeRequested;
@@ -32,18 +32,18 @@ class CoreServiceIT extends IntegrationTest {
     @Test
     void flywayAppliesAllMigrationsAtStart() {
         assertThat(db.sql("SELECT version FROM flyway_schema_history WHERE success ORDER BY installed_rank")
-                .query(String.class).list()).containsExactly("001", "002", "003", "004", "005", "006", "007");
+                .query(String.class).list()).containsExactly("001", "002", "003", "004", "005", "006", "007", "008");
     }
 
     @Test
     void probeIsCompleteOnlyWhenEveryServiceAnswers() throws InterruptedException {
         NOTIFICATION_IS_UP.set(true);
-        ProbeResult all = probes.run(Duration.ofSeconds(10));
+        ProbeResponse all = probes.run(Duration.ofSeconds(10));
         assertThat(all.complete()).isTrue();
         assertThat(all.answeredAfterMillis()).containsOnlyKeys("matching", "notification");
 
         NOTIFICATION_IS_UP.set(false);
-        ProbeResult one = probes.run(Duration.ofSeconds(1));
+        ProbeResponse one = probes.run(Duration.ofSeconds(1));
         assertThat(one.complete()).isFalse();
         assertThat(one.answeredAfterMillis()).containsOnlyKeys("matching");
     }
