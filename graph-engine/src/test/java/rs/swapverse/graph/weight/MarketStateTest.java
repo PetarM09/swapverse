@@ -40,6 +40,24 @@ class MarketStateTest {
     }
 
     @Test
+    @DisplayName("Questions about an offer that is not on the market see everything that fits, not only the best kept ones")
+    void answersWithoutChangingTheMarket() {
+        MarketState market = new MarketState(Map.of(10, 1), 2);
+        for (int id = 1; id <= 4; id++) {
+            market.add(bike(id, 50_000 + 1_000 * id), WANTS_BIKE);
+        }
+        market.drainFresh();
+        Offer asking = bike(9, 50_000);
+
+        assertEquals(List.of(1, 2, 3), market.offersFor(asking, WANTS_BIKE, 3).stream().map(Incoming::from).toList());
+        assertEquals(Set.of(1, 2, 3, 4), market.receiversOf(asking));
+        assertEquals(Set.of(), market.receiversOf(bike(9, 90_000)), "too much to pay for everybody");
+        assertEquals(Set.of(2, 3, 4), market.receiversOf(bike(1, 50_000)), "never its own owner");
+        assertFalse(market.contains(9));
+        assertTrue(market.drainFresh().listings().isEmpty());
+    }
+
+    @Test
     @DisplayName("A paused listing has no edges, and after resuming the edges are as if it had never left")
     void pauseAndResume() {
         List<Offer> all = List.of(bike(1, 50_000), bike(2, 50_500), bike(3, 54_000), bike(4, 58_000), bike(5, 51_000));

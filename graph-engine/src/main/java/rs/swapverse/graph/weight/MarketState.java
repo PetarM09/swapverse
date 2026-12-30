@@ -217,6 +217,21 @@ public final class MarketState {
         return inFrom.get(receiver).clone();
     }
 
+    /** The best {@code max} offers for {@code receiver}, best first. It need not be on the market, e.g. a draft. */
+    public List<Incoming> offersFor(Offer receiver, Wish wish, int max) {
+        return index.incoming(receiver, wish, max);
+    }
+
+    /**
+     * Listings whose owners would accept {@code offer}, also those that keep better ones. The offer need
+     * not be on the market.
+     */
+    public Set<Integer> receiversOf(Offer offer) {
+        Set<Integer> receivers = candidateReceivers(offer);
+        receivers.removeIf(b -> CompatibilityRules.level(offer, index.offer(b), wishes.get(b), parentOf).isEmpty());
+        return receivers;
+    }
+
     /** Fit level of {@code from} for {@code receiver}, or 0 if there is no edge. */
     public int level(int from, int receiver) {
         int[] f = inFrom.get(receiver);

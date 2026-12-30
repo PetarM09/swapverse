@@ -68,13 +68,13 @@ public final class CompatibilityRules {
         return (a.courier() && b.courier()) || distanceKm(a, b) <= receiverWish.maxDistanceKm();
     }
 
-    private static boolean equalValue(long x, long y) {
+    public static boolean equalValue(long x, long y) {
         long max = Math.max(Math.abs(x), Math.abs(y));
         return Math.abs(x - y) * 100 <= max * EQUAL_VALUE_PERCENT;
     }
 
     /** Great-circle distance (haversine). */
-    static double distanceKm(Offer a, Offer b) {
+    public static double distanceKm(Offer a, Offer b) {
         double dLat = Math.toRadians(b.latitude() - a.latitude());
         double dLon = Math.toRadians(b.longitude() - a.longitude());
         double h = Math.pow(Math.sin(dLat / 2), 2)
