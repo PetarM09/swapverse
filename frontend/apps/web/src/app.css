@@ -1,0 +1,15 @@
+@import 'tailwindcss';
+@import '@swapverse/tokens/theme.css';
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
+/* A new page starts from the top, but moving inside it is smooth. */
+@media (prefers-reduced-motion: no-preference) {
+  html:focus-within {
+    scroll-behavior: smooth;
+  }
+}
