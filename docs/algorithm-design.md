@@ -235,6 +235,17 @@ Izgradnja tržišta od 500.000 oglasa trajala je 16,3 s, a od 171.079 oko 4,3 s.
 - Motor je imao oko 32.700 rundi (p50 3 ms, p99 oko 0,3 s) i potrošio oko 8 minuta računanja. Jedna pretraga celog tržišta traje 3,4–7,8 s, pa bi za isto toliko rundi trebalo više od 200 puta više vremena (računica).
 - **Nerešeno:** ovde sveža pretraga nije uvek dala iste cikluse kao pretraga celog tržišta. Kod A3 su bili isti u 12 od 27 proverenih rundi, a nedostajalo je oko 6% ciklusa. Pretpostavka je da na gustom tržištu pretraga dostigne ograničenja po startu (50.000 čvorova i 200 ciklusa za nov oglas, deset puta manje za novu granu), ali to još nije potvrđeno. Dok se ne proveri, A3 na ovoj veličini nije pretraga celog tržišta.
 
+**Ponovljeno posle izmene pravila (30.12.2026).** Gornja merenja su rađena pre granice za primanje, želja van traženih kategorija i strožeg pravila za oštećene predmete. Test od 48 sati je zato ponovljen na 25.000 generisanih oglasa, sa 5 seed-ova. Slobodnih ostaje više, oko 11.700 umesto 8.900, jer oštećene predmete sada prihvata manje ljudi. Generisane želje nemaju ni granicu za primanje ni omiljene oglase, pa ovaj test meri samo treće pravilo.
+
+| | Razmenjeno oglasa | U odnosu na A3 | Čekanje do prvog predloga (medijana) |
+|---|---|---|---|
+| A1 | 328 | −47,6% ± 3,1 | odmah |
+| A2 | 607 | −3,1% ± 6,1 | 9,7–10,3 min |
+| A3 | 627 | | 9,4–10,5 min |
+| A4 | 648 | +3,4% ± 2,0 | odmah |
+
+Zaključci su isti. U svih 116 proverenih rundi pretraga celog tržišta našla je iste cikluse kao sveža pretraga.
+
 **Statički test.** Svi oglasi su poznati unapred, svaki vlasnik ima jedan oglas i svi prihvataju. A4 dobija iste oglase jedan po jedan i razmenjuje odmah. Prosek 5 seed-ova, udeo razmenjenih ljudi u odnosu na A3:
 
 | | 2.000 oglasa | 5.000 oglasa |
