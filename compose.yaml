@@ -51,6 +51,7 @@ services:
       args: { SERVICE: core }
     environment:
       DB_URL: jdbc:postgresql://postgres:5432/swapverse_core
+      SECURE_COOKIES: ${SECURE_COOKIES:-true}
       CORE_DB_PASSWORD: ${CORE_DB_PASSWORD}
       RABBITMQ_HOST: rabbitmq
       RABBITMQ_PORT: '5672'

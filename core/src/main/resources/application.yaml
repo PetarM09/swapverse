@@ -8,6 +8,10 @@ spring:
     url: ${DB_URL:jdbc:postgresql://localhost:5442/swapverse_core}
     username: swapverse_core
     password: ${CORE_DB_PASSWORD:}
+  session:
+    jdbc:
+      # Flyway makes the tables
+      initialize-schema: never
   rabbitmq:
     host: ${RABBITMQ_HOST:localhost}
     port: ${RABBITMQ_PORT:5682}
@@ -20,6 +24,14 @@ spring:
 
 server:
   port: 8090
+  servlet:
+    session:
+      cookie:
+        name: SESSION
+        http-only: true
+        same-site: lax
+        # off only on a developer's computer, where there is no HTTPS
+        secure: ${SECURE_COOKIES:true}
 
 management:
   endpoint:
