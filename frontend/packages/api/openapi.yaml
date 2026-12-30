@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: SWAPVERSE API
-  version: 0.2.0
+  version: 0.3.0
   description: |
     The agreement between the web app and the `core` service. A path is written here first.
 
@@ -122,6 +122,530 @@ paths:
           $ref: '#/components/responses/NotSignedIn'
         '422':
           $ref: '#/components/responses/Invalid'
+  /api/categories:
+    get:
+      operationId: listCategories
+      summary: The whole tree - groups, kinds and precise categories.
+      responses:
+        '200':
+          description: The groups, each with its children
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Category'
+  /api/categories/{slug}:
+    get:
+      operationId: getCategory
+      summary: One category of any level with its children.
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The category
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CategoryDetails'
+        '404':
+          description: There is no such category, code `NOT_FOUND`
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /api/listings:
+    get:
+      operationId: findListings
+      summary: Active listings. Works without an account.
+      parameters:
+        - name: q
+          in: query
+          description: Every word has to be in the title, the description or the category; accents are not needed
+          schema:
+            type: string
+            maxLength: 100
+        - name: category
+          in: query
+          description: Slug of any level; the categories below it are included
+          schema:
+            type: string
+        - name: minCondition
+          in: query
+          description: This condition or better
+          schema:
+            type: string
+            enum: [NEW, LIKE_NEW, GOOD, USED, DAMAGED]
+        - name: minValue
+          in: query
+          description: In para
+          schema:
+            type: integer
+            minimum: 0
+        - name: maxValue
+          in: query
+          description: In para
+          schema:
+            type: integer
+            minimum: 0
+        - name: near
+          in: query
+          description: Id of the place distances are measured from. By default the place of the signed-in person.
+          schema:
+            type: integer
+        - name: maxKm
+          in: query
+          description: Needs a place to measure from
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 500
+        - name: courier
+          in: query
+          description: With `maxKm`, also those farther away that can be sent by courier. Without it, only those that can.
+          schema:
+            type: boolean
+            default: false
+        - name: postedWithin
+          in: query
+          description: Published in the last so many days
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 365
+        - name: sort
+          in: query
+          description: NEAREST needs a place to measure from
+          schema:
+            type: string
+            enum: [NEWEST, NEAREST]
+            default: NEWEST
+        - name: page
+          in: query
+          description: Starts from 0
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+        - name: size
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 20
+      responses:
+        '200':
+          description: One page of listings
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListingPage'
+        '422':
+          $ref: '#/components/responses/Invalid'
+  /api/listings/value-range:
+    get:
+      operationId: getValueRange
+      summary: What similar listings are worth, for the estimate of a new one.
+      parameters:
+        - name: category
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The range
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValueRange'
+        '422':
+          $ref: '#/components/responses/Invalid'
+  /api/listings/{id}:
+    get:
+      operationId: getListing
+      summary: One listing as everybody sees it. Works without an account.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: near
+          in: query
+          description: As in the list
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: The listing
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Listing'
+        '404':
+          $ref: '#/components/responses/NoListing'
+  /api/me/listings:
+    get:
+      operationId: myListings
+      summary: My listings, newest first.
+      parameters:
+        - name: status
+          in: query
+          description: One or more; all if left out
+          schema:
+            type: array
+            items:
+              $ref: '#/components/schemas/ListingStatus'
+        - name: page
+          in: query
+          description: Starts from 0
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+        - name: size
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 20
+      responses:
+        '200':
+          description: One page of my listings
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MyListingPage'
+        '401':
+          $ref: '#/components/responses/NotSignedIn'
+        '422':
+          $ref: '#/components/responses/Invalid'
+    post:
+      operationId: createDraft
+      summary: Starts a draft. Nothing has to be filled in yet.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DraftChange'
+      responses:
+        '201':
+          description: The draft
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MyListing'
+        '401':
+          $ref: '#/components/responses/NotSignedIn'
+        '422':
+          $ref: '#/components/responses/Invalid'
+  /api/me/listings/{id}:
+    get:
+      operationId: getMyListing
+      summary: One of my listings in any status.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: The listing
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MyListing'
+        '401':
+          $ref: '#/components/responses/NotSignedIn'
+        '404':
+          $ref: '#/components/responses/NoListing'
+    patch:
+      operationId: changeDraft
+      summary: Changes only the fields of a draft that are sent. A published listing changes with a new version.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DraftChange'
+      responses:
+        '200':
+          description: The draft after the change
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MyListing'
+        '401':
+          $ref: '#/components/responses/NotSignedIn'
+        '404':
+          $ref: '#/components/responses/NoListing'
+        '409':
+          $ref: '#/components/responses/ListingChanged'
+        '422':
+          $ref: '#/components/responses/Invalid'
+    delete:
+      operationId: deleteDraft
+      summary: Deletes a draft with its photos. A published listing can only be withdrawn.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '204':
+          description: Deleted
+        '401':
+          $ref: '#/components/responses/NotSignedIn'
+        '404':
+          $ref: '#/components/responses/NoListing'
+        '409':
+          $ref: '#/components/responses/ListingChanged'
+  /api/me/listings/{id}/images:
+    post:
+      operationId: uploadPhoto
+      summary: >-
+        Uploads one photo. It is on the listing once its id is in `photos` of the draft or of a new version;
+        unused ones are deleted after a day. Location and other data written by the camera are removed.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [photo]
+              properties:
+                photo:
+                  description: JPG or PNG, up to 10 MB
+                  type: string
+                  format: binary
+      responses:
+        '201':
+          description: The photo
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Photo'
+        '401':
+          $ref: '#/components/responses/NotSignedIn'
+        '404':
+          $ref: '#/components/responses/NoListing'
+        '409':
+          $ref: '#/components/responses/ListingChanged'
+        '413':
+          description: Larger than 10 MB, code `PHOTO_TOO_LARGE`
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '422':
+          $ref: '#/components/responses/Invalid'
+  /api/me/listings/{id}/publish:
+    post:
+      operationId: publishListing
+      summary: Puts a draft on the market as version 1.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: The active listing
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MyListing'
+        '401':
+          $ref: '#/components/responses/NotSignedIn'
+        '404':
+          $ref: '#/components/responses/NoListing'
+        '409':
+          $ref: '#/components/responses/ListingChanged'
+        '422':
+          description: >-
+            Something is missing, code `INVALID`. The field `place` means that the owner has not chosen
+            a part of town in the profile.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /api/me/listings/{id}/pause:
+    post:
+      operationId: pauseListing
+      summary: Takes the listing out of new circles.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: The paused listing
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MyListing'
+        '401':
+          $ref: '#/components/responses/NotSignedIn'
+        '404':
+          $ref: '#/components/responses/NoListing'
+        '409':
+          $ref: '#/components/responses/ListingChanged'
+  /api/me/listings/{id}/resume:
+    post:
+      operationId: resumeListing
+      summary: Brings a paused listing back unchanged.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: The active listing
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MyListing'
+        '401':
+          $ref: '#/components/responses/NotSignedIn'
+        '404':
+          $ref: '#/components/responses/NoListing'
+        '409':
+          $ref: '#/components/responses/ListingChanged'
+  /api/me/listings/{id}/withdraw:
+    post:
+      operationId: withdrawListing
+      summary: Ends the listing for good.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: The withdrawn listing
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MyListing'
+        '401':
+          $ref: '#/components/responses/NotSignedIn'
+        '404':
+          $ref: '#/components/responses/NoListing'
+        '409':
+          $ref: '#/components/responses/ListingChanged'
+  /api/me/listings/{id}/versions:
+    get:
+      operationId: listVersions
+      summary: Everything this listing has been, newest first.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: The versions; a draft has none
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ListingVersion'
+        '401':
+          $ref: '#/components/responses/NotSignedIn'
+        '404':
+          $ref: '#/components/responses/NoListing'
+    post:
+      operationId: addVersion
+      summary: Changes a published listing. If nothing differs, no version is made.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewVersion'
+      responses:
+        '200':
+          description: The listing with its new version
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MyListing'
+        '401':
+          $ref: '#/components/responses/NotSignedIn'
+        '404':
+          $ref: '#/components/responses/NoListing'
+        '409':
+          $ref: '#/components/responses/ListingChanged'
+        '422':
+          $ref: '#/components/responses/Invalid'
+  /api/photos/{id}:
+    get:
+      operationId: getPhoto
+      summary: The picture itself. Never changes, so it can be cached for good.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: size
+          in: query
+          description: The longer side is up to 1600 or up to 480 pixels
+          schema:
+            type: string
+            enum: [LARGE, SMALL]
+            default: LARGE
+      responses:
+        '200':
+          description: The picture
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+        '404':
+          description: There is no such photo
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
   /api/places:
     get:
       operationId: findPlaces
@@ -168,6 +692,22 @@ components:
             $ref: '#/components/schemas/Problem'
     NotSignedIn:
       description: There is no session, or it has ended, code `NOT_SIGNED_IN`
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    NoListing:
+      description: >-
+        There is no such listing, code `NOT_FOUND`. Somebody else's listing in `/api/me` and one that is
+        not public get the same answer.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    ListingChanged:
+      description: >-
+        The listing is not in the right status for this or has a newer version than the one sent in
+        `basedOn`, code `LISTING_CHANGED`. For a photo also `TOO_MANY_PHOTOS`.
       content:
         application/problem+json:
           schema:
@@ -274,6 +814,316 @@ components:
           type: integer
           minimum: 1
           maximum: 20
+    Condition:
+      description: From best to worst
+      type: string
+      enum: [NEW, LIKE_NEW, GOOD, USED, DAMAGED]
+    ListingStatus:
+      type: string
+      enum: [DRAFT, ACTIVE, PAUSED, RESERVED, TRADED, WITHDRAWN]
+    CategoryName:
+      type: object
+      required: [slug, name]
+      properties:
+        slug:
+          type: string
+        name:
+          type: string
+    Category:
+      type: object
+      required: [slug, name, listings, children]
+      properties:
+        slug:
+          type: string
+        name:
+          type: string
+        listings:
+          description: Active listings in it and below it
+          type: integer
+        children:
+          type: array
+          items:
+            $ref: '#/components/schemas/Category'
+    CategoryDetails:
+      type: object
+      required: [slug, name, listings, children, path]
+      properties:
+        slug:
+          type: string
+        name:
+          type: string
+        listings:
+          type: integer
+        children:
+          type: array
+          items:
+            $ref: '#/components/schemas/Category'
+        path:
+          description: From the group down to the category itself
+          type: array
+          items:
+            $ref: '#/components/schemas/CategoryName'
+    Photo:
+      type: object
+      required: [id, url, smallUrl]
+      properties:
+        id:
+          type: string
+          format: uuid
+        url:
+          type: string
+        smallUrl:
+          type: string
+    DraftChange:
+      type: object
+      properties:
+        title:
+          type: string
+          maxLength: 70
+        description:
+          type: string
+          maxLength: 2000
+        category:
+          description: Slug of a precise category, the third level
+          type: string
+        condition:
+          $ref: '#/components/schemas/Condition'
+        valueMinor:
+          description: In para, whole dinars
+          type: integer
+          minimum: 100
+          maximum: 10000000000
+        courier:
+          type: boolean
+        photos:
+          description: Ids of uploaded photos in order; the first one is on the cover
+          type: array
+          maxItems: 8
+          items:
+            type: string
+            format: uuid
+    NewVersion:
+      type: object
+      required: [basedOn, title, description, category, condition, valueMinor, courier, photos]
+      properties:
+        basedOn:
+          description: The version the person was looking at
+          type: integer
+        title:
+          type: string
+          maxLength: 70
+        description:
+          type: string
+          maxLength: 2000
+        category:
+          description: Slug of a precise category, the third level
+          type: string
+        condition:
+          $ref: '#/components/schemas/Condition'
+        valueMinor:
+          description: In para, whole dinars
+          type: integer
+          minimum: 100
+          maximum: 10000000000
+        courier:
+          type: boolean
+        photos:
+          description: Ids of uploaded photos in order; the first one is on the cover
+          type: array
+          maxItems: 8
+          items:
+            type: string
+            format: uuid
+    MyListing:
+      type: object
+      required: [id, status, version, title, description, category, condition, valueMinor, courier, photos, createdAt, publishedAt, changedAt]
+      properties:
+        id:
+          type: integer
+        status:
+          $ref: '#/components/schemas/ListingStatus'
+        version:
+          description: Null for a draft
+          type: [integer, 'null']
+        title:
+          type: string
+        description:
+          type: string
+        category:
+          description: From the group down; empty until it is chosen
+          type: array
+          items:
+            $ref: '#/components/schemas/CategoryName'
+        condition:
+          description: Null until it is chosen
+          oneOf:
+            - $ref: '#/components/schemas/Condition'
+            - type: 'null'
+        valueMinor:
+          description: Null until it is entered
+          type: [integer, 'null']
+        courier:
+          type: boolean
+        photos:
+          type: array
+          items:
+            $ref: '#/components/schemas/Photo'
+        createdAt:
+          type: string
+          format: date-time
+        publishedAt:
+          description: Null for a draft
+          type: [string, 'null']
+          format: date-time
+        changedAt:
+          type: string
+          format: date-time
+    MyListingPage:
+      type: object
+      required: [items, page, size, total, counts]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/MyListing'
+        page:
+          type: integer
+        size:
+          type: integer
+        total:
+          type: integer
+        counts:
+          description: How many listings I have in every status, whatever the filter
+          type: object
+          additionalProperties:
+            type: integer
+    ListingVersion:
+      type: object
+      required: [version, createdAt, title, description, category, condition, valueMinor, courier, photos]
+      properties:
+        version:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+        title:
+          type: string
+        description:
+          type: string
+        category:
+          type: array
+          items:
+            $ref: '#/components/schemas/CategoryName'
+        condition:
+          $ref: '#/components/schemas/Condition'
+        valueMinor:
+          type: integer
+        courier:
+          type: boolean
+        photos:
+          type: array
+          items:
+            $ref: '#/components/schemas/Photo'
+    ListingCard:
+      type: object
+      required: [id, title, category, condition, valueMinor, courier, photo, place, distanceKm, publishedAt]
+      properties:
+        id:
+          type: integer
+        title:
+          type: string
+        category:
+          $ref: '#/components/schemas/CategoryName'
+        condition:
+          $ref: '#/components/schemas/Condition'
+        valueMinor:
+          type: integer
+        courier:
+          type: boolean
+        photo:
+          $ref: '#/components/schemas/Photo'
+        place:
+          $ref: '#/components/schemas/Place'
+        distanceKm:
+          description: Between the centres of the two parts of town; null when there is no place to measure from
+          type: [number, 'null']
+        publishedAt:
+          type: string
+          format: date-time
+    ListingPage:
+      type: object
+      required: [items, page, size, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ListingCard'
+        page:
+          type: integer
+        size:
+          type: integer
+        total:
+          type: integer
+    Listing:
+      type: object
+      required: [id, version, title, description, category, condition, valueMinor, courier, photos, owner, place, distanceKm, publishedAt]
+      properties:
+        id:
+          type: integer
+        version:
+          type: integer
+        title:
+          type: string
+        description:
+          type: string
+        category:
+          type: array
+          items:
+            $ref: '#/components/schemas/CategoryName'
+        condition:
+          $ref: '#/components/schemas/Condition'
+        valueMinor:
+          type: integer
+        courier:
+          type: boolean
+        photos:
+          type: array
+          items:
+            $ref: '#/components/schemas/Photo'
+        owner:
+          $ref: '#/components/schemas/Person'
+        place:
+          $ref: '#/components/schemas/Place'
+        distanceKm:
+          type: [number, 'null']
+        publishedAt:
+          type: string
+          format: date-time
+    Person:
+      type: object
+      required: [id, firstName, lastName]
+      properties:
+        id:
+          type: integer
+        firstName:
+          type: string
+        lastName:
+          type: string
+    ValueRange:
+      description: The middle half of the values is between low and high. All four are null with fewer than five listings.
+      type: object
+      required: [listings, minMinor, lowMinor, highMinor, maxMinor]
+      properties:
+        listings:
+          type: integer
+        minMinor:
+          type: [integer, 'null']
+        lowMinor:
+          type: [integer, 'null']
+        highMinor:
+          type: [integer, 'null']
+        maxMinor:
+          type: [integer, 'null']
     Place:
       type: object
       required: [id, name, city]
