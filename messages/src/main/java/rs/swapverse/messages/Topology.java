@@ -8,5 +8,8 @@ public final class Topology {
     public static final String PROBE_REQUESTED = "probe.requested";
     public static final String PROBE_ANSWERED = "probe.answered";
 
+    /** A {@link ListingChanged} for the market in the matching service. */
+    public static final String LISTING_CHANGED = "listing.changed";
+
     private Topology() {}
 }
