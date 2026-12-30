@@ -19,6 +19,9 @@ erDiagram
     APP_USER ||--o{ LISTING : owns
     CATEGORY ||--o{ CATEGORY : parent
     CATEGORY ||--o{ LISTING_VERSION : categorizes
+    LISTING ||--o| LISTING_DRAFT : unfinished
+    LISTING ||--o{ PHOTO : uploaded
+    PHOTO ||--o{ LISTING_IMAGE : shown
     LISTING ||--o{ LISTING_VERSION : versions
     LISTING_VERSION ||--o{ LISTING_IMAGE : images
     LISTING ||--o{ PREFERENCE_SET : versions
@@ -62,10 +65,12 @@ Outbox događaj je generički zapis sa identifikatorom agregata, bez polimorfnog
 | place | Gradovi, opštine i njihovi delovi, sa koordinatama centra; id, jedinstven par grad + naziv |
 | sign_in_attempt | Pogrešne prijave i do kada adresa čeka; email, i kad nalog ne postoji |
 | spring_session, spring_session_attributes | Otvorene prijave (Spring Session); `principal_name` je `app_user.id` |
-| category | Hijerarhija kategorija; id i jedinstven slug |
-| listing | Stabilan oglas, vlasnik i status; id |
+| category | Kategorije u tri nivoa: grupa, vrsta i precizna kategorija; id i jedinstven slug |
+| listing | Stabilan oglas, vlasnik, status, trenutna verzija i vreme prve objave; id |
+| listing_draft | Ono što je u nacrtu do sada popunjeno; listing_id, briše se pri objavi |
 | listing_version | Naziv, stanje, procena vrednosti, atributi; listing_id + version_no |
-| listing_image | Referenca na skladište slika; id, verzija oglasa |
+| photo | Poslata slika; id je i ime fajla na disku |
+| listing_image | Koje su slike na kojoj verziji i kojim redom; id, verzija oglasa |
 | preference_set | Granice doplate i udaljenosti, najlošije stanje, srodne kategorije; listing_id + version_no |
 | preference_rule | Alternativni prihvatljivi predmeti; id, verzija preferencija |
 | preference_favourite | Omiljeni oglasi; verzija preferencija + oglas |
@@ -107,6 +112,16 @@ Outbox događaj je generički zapis sa identifikatorom agregata, bez polimorfnog
 - Pet pogrešnih pokušaja blokira adresu na 15 minuta. Pokušaj se broji pre provere lozinke, pa slanje mnogo zahteva odjednom ne zaobilazi granicu. Odgovor je isti i kad nalog ne postoji. Mana je što neko može namerno da zaključa tuđu adresu; već otvorene prijave to ne prekida.
 - Svaki zahtev osim čitanja mora da nosi CSRF token u zaglavlju `X-XSRF-TOKEN`.
 
+## Oglasi i slike
+- **Kategorije** imaju tri nivoa: 8 grupa, 38 vrsta i 100 preciznih kategorija. Oglas je uvek u preciznoj. Srodne su kategorije iste vrste, isto kao u motoru, zato svaka vrsta ima bar dve.
+- **Nacrt** sme da ima praznine i stoji odvojeno, u `listing_draft`. Objava traži sve podatke, bar jednu sliku i izabran deo grada, pa od nacrta pravi verziju 1.
+- **Izmena objavljenog oglasa** pravi novu verziju, a stare se ne menjaju. Uz izmenu ide broj verzije koju je osoba gledala; ako je u međuvremenu nastala novija, izmena se odbija. Ako se ništa ne razlikuje, nova verzija ne nastaje.
+- **Status** menjaju samo ove radnje: objava (DRAFT → ACTIVE), pauza (ACTIVE → PAUSED), vraćanje (PAUSED → ACTIVE) i povlačenje (ACTIVE ili PAUSED → WITHDRAWN). Nacrt se briše. Izmena, pauza i povlačenje rezervisanog oglasa dolaze sa predlozima, jer moraju i da otkažu predlog. Svaka radnja prvo zaključa red oglasa, pa od više istovremenih uspeva jedna.
+- **Javno** se vide aktivni oglasi, a pojedinačno i rezervisani, jer ih gledaju ljudi iz kruga. Tuđ oglas u `/api/me` daje isti odgovor kao nepostojeći. O vlasniku se vide ime, prezime i deo grada.
+- **Udaljenost** je između centara dva dela grada, po istoj formuli kao u motoru, zaokružena na 0,1 km.
+- **Slike** su za sada na disku servera, svaka kao JPG do 1600 i do 480 tačaka po dužoj strani. Primaju se JPG i PNG do 10 MB. Tip se proverava iz sadržaja, a slika se ponovo iscrtava, pa se podaci koje upiše telefon (mesto, vreme, uređaj) ne čuvaju. Verzije dele iste slike. Slika koja nije ni na nacrtu ni na jednoj verziji briše se posle jednog dana. Dok su slike na disku, više primeraka servisa `core` mora da deli isti folder.
+- **Pretraga** traži svaku reč u naslovu, opisu i nazivima kategorija, bez obzira na kvačice. Na 100.000 probnih oglasa obična pretraga traje 13–180 ms (30.12.2026, laptop); poslednje strane spiska su sporije, oko 0,7 s.
+
 ## Migracije
 Migracije servisa `core` su u `core/src/main/resources/db/migration`, a primenjuje ih Flyway pri pokretanju servisa. Dalje izmene idu kao nove migracije; ne prepravljati već primenjene.
 
@@ -117,6 +132,8 @@ Migracije servisa `core` su u `core/src/main/resources/db/migration`, a primenju
 | V003 | usklađuje šemu sa motorom (ispod) i izbacuje `notification`, koja prelazi u bazu servisa `notification` |
 | V004 | nalozi: ime i prezime odvojeno, mesto iz spiska umesto slobodnog teksta i koordinata, sesije, pogrešne prijave |
 | V005 | 1.107 mesta u 145 gradova i opština |
+| V006 | nacrti, slike, trenutna verzija i vreme objave, tekst za pretragu |
+| V007 | 146 kategorija u tri nivoa |
 
 Servisi ne dele bazu. U bazi servisa `notification` je `user_id` običan broj iz servisa `core`, bez stranog ključa.
 

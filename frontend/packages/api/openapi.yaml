@@ -269,7 +269,9 @@ paths:
   /api/listings/{id}:
     get:
       operationId: getListing
-      summary: One listing as everybody sees it. Works without an account.
+      summary: >-
+        One active or reserved listing as everybody sees it. A paused, withdrawn or traded one is not
+        public. Works without an account.
       parameters:
         - name: id
           in: path
@@ -1163,6 +1165,10 @@ components:
         attemptsLeft:
           description: Only with a wrong sign-in
           type: integer
+        listingStatus:
+          description: Only with `LISTING_CHANGED`, the status the listing is in now
+          allOf:
+            - $ref: '#/components/schemas/ListingStatus'
         errors:
           type: array
           items:
