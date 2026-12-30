@@ -1,4 +1,4 @@
-package rs.swapverse.matching.messaging;
+package rs.swapverse.matching.probe;
 
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
@@ -9,8 +9,8 @@ import rs.swapverse.messages.Topology;
 
 /** Answers the check that all services are connected. */
 @Component
-class ProbeListener {
-    static final String QUEUE = "matching.probes";
+public class ProbeListener {
+    public static final String QUEUE = "matching.probes";
 
     private final RabbitTemplate rabbit;
 

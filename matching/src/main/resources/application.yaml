@@ -17,7 +17,13 @@ spring:
 server:
   port: 8091
 
+# the market comes from there when the service starts
+core:
+  url: ${CORE_URL:http://localhost:8090}
+
 management:
   endpoint:
     health:
       show-components: always
+      # how many listings are on the market
+      show-details: always
