@@ -6,7 +6,7 @@
 
 SWAPVERSE modeluje tržište razmene kao usmereni težinski graf: čvor je oglas, grana `a → b` znači da vlasnik oglasa `b` prihvata predmet iz oglasa `a`. Sistem traži zatvorene cikluse razmene dužine 2..K u kojima nijedan korisnik ne učestvuje dvaput, a zatim bira skup ciklusa bez konflikta po korisnicima (cycle packing).
 
-> **Status (v0.1):** motor uparivanja je gotov, tri servisa su postavljena i povezana, a u `core` rade nalozi i oglasi: nacrt, slike, objava, verzije i javna pretraga. Želje, veza sa motorom, predlozi i frontend su sledeći (vidi [Kanban](https://github.com/users/PetarM09/projects/7)).
+> **Status (v0.1):** motor uparivanja je gotov, tri servisa su postavljena i povezana, a u `core` rade nalozi i oglasi: nacrt, slike, objava, verzije, javna pretraga, uslovi razmene i želje. Veza sa motorom, predlozi i frontend su sledeći (vidi [Kanban](https://github.com/users/PetarM09/projects/7)).
 
 ## Struktura repozitorijuma
 
@@ -32,7 +32,7 @@ Planiran je i ostatak foldera `frontend/` (React + TypeScript).
 
 ### Raspored paketa u servisu `core`
 
-Svaka oblast (`auth`, `account`, `place`, `category`, `photo`, `listing`) ima svoj paket. U njemu su kontroler i servis, a ispod:
+Svaka oblast (`auth`, `account`, `place`, `category`, `photo`, `listing`, `preference`) ima svoj paket. U njemu su kontroler i servis, a ispod:
 
 | Potpaket | Sadržaj |
 |---|---|

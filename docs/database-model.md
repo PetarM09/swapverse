@@ -127,6 +127,8 @@ Outbox događaj je generički zapis sa identifikatorom agregata, bez polimorfnog
 - Javna pretraga je `ListingSpecifications`: jedan upit koji sadrži samo uslove koje je osoba zadala.
 - Brojanje pogrešnih prijava je namerno običan SQL (`INSERT ... ON CONFLICT`), da se istovremeni pokušaji ne bi izgubili.
 - `listing_version` se samo dodaje; entitet je označen kao nepromenljiv.
+- Ono što vlasnik traži ima svoje verzije (`preference_set`), nezavisne od verzija oglasa. Nacrt ima jednu koja se menja, a objavljen oglas pri svakoj izmeni dobija novu. I „Želim ovo" pravi novu verziju.
+- Oglas ne može da se objavi dok vlasnik ne izabere bar jednu kategoriju koju traži.
 
 ## Migracije
 Migracije servisa `core` su u `core/src/main/resources/db/migration`, a primenjuje ih Flyway pri pokretanju servisa. Dalje izmene idu kao nove migracije; ne prepravljati već primenjene.
@@ -141,6 +143,7 @@ Migracije servisa `core` su u `core/src/main/resources/db/migration`, a primenju
 | V006 | nacrti, slike, trenutna verzija i vreme objave, tekst za pretragu |
 | V007 | 146 kategorija u tri nivoa |
 | V008 | funkcija `distance_km`, udaljenost po istoj formuli kao u motoru |
+| V009 | `listing.current_preferences`, važeća verzija onoga što vlasnik traži; najveća udaljenost je obavezna, u celim kilometrima |
 
 Servisi ne dele bazu. U bazi servisa `notification` je `user_id` običan broj iz servisa `core`, bez stranog ključa.
 
